@@ -1,0 +1,407 @@
+//@version=6
+// دستیار ترند لاین و باکس — استراتژی: ترند لاین ۳ برخوردی، شکست خط، شکست باکس، پولبک
+// و برگشت از باکس با پین‌بار + شکست FVG. روند کلی از روزانه (یا ۴ ساعته) خوانده می‌شود.
+// همه‌ی محاسبات فقط روی کندل بسته‌شده انجام می‌شود (ریپینت ندارد).
+indicator("دستیار ترند لاین و باکس", shorttitle = "TL Box Assistant", overlay = true, max_bars_back = 1000, max_lines_count = 500, max_boxes_count = 300, max_labels_count = 500)
+
+// ───────────────────────── تنظیمات
+grpL = "ترند لاین"
+pivLen   = input.int(3, "طول کف/سقف (کندل در هر طرف)", minval = 1, group = grpL)
+minTouch = input.int(3, "حداقل برخورد برای اعتبار خط", minval = 2, group = grpL)
+tolAtr   = input.float(0.35, "تلورانس برخورد (× ATR)", step = 0.05, group = grpL)
+minSpan  = input.int(20, "حداقل طول خط (کندل)", minval = 2, group = grpL)
+minGap   = input.int(4, "حداقل فاصله‌ی دو برخورد (کندل)", minval = 1, group = grpL)
+lookback = input.int(300, "حداکثر عمق جستجو (کندل)", minval = 50, maxval = 900, group = grpL)
+brkAtr   = input.float(0.1, "حاشیه‌ی شکست خط (× ATR)", step = 0.05, group = grpL)
+
+grpT = "معامله"
+slAtr   = input.float(0.15, "فاصله‌ی حد ضرر از باکس (× ATR)", step = 0.05, group = grpT)
+minRR   = input.float(1.0, "حداقل R:R برای هدف روی کف/سقف قبلی", step = 0.1, group = grpT)
+fbRR    = input.float(2.0, "R:R جایگزین اگر کف/سقف قبلی مناسب نبود", step = 0.1, group = grpT)
+expiry  = input.int(40, "حداکثر انتظار برای پولبک (کندل)", minval = 1, group = grpT)
+bWin    = input.int(12, "انتظار برای پین‌بار و FVG بعد از رسیدن به باکس (کندل)", minval = 1, group = grpT)
+bRR     = input.float(2.0, "R:R معامله‌ی برگشت از باکس", step = 0.1, group = grpT)
+needFvg = input.bool(true, "شکست FVG برای ورود برگشتی لازم است", group = grpT)
+pinBody = input.float(2.0, "سایه‌ی پین‌بار حداقل × بدنه", step = 0.1, group = grpT)
+pinRng  = input.float(0.55, "سایه‌ی پین‌بار حداقل × کل کندل", step = 0.05, group = grpT)
+
+grpS = "نمایش"
+showUp  = input.bool(true, "ترند لاین صعودی (روی کف‌ها)", group = grpS)
+showDn  = input.bool(true, "ترند لاین نزولی (روی سقف‌ها)", group = grpS)
+showTbl = input.bool(true, "جدول وضعیت", group = grpS)
+cLine   = input.color(color.rgb(120, 130, 145), "رنگ ترند لاین", group = grpS)
+cBox    = input.color(color.rgb(230, 160, 50), "رنگ باکس", group = grpS)
+cLong   = input.color(color.rgb(38, 166, 120), "رنگ لانگ", group = grpS)
+cShort  = input.color(color.rgb(235, 85, 60), "رنگ شورت", group = grpS)
+
+// ───────────────────────── داده‌های پایه
+unit = ta.sma(ta.tr(true), 100)
+plUp = ta.pivotlow(low, pivLen, pivLen)
+phDn = ta.pivothigh(high, pivLen, pivLen)
+
+// روند کلی: سقف و کف بالاتر = صعودی (1)، پایین‌تر = نزولی (-1)، وگرنه خنثی (0)
+htfTrend() =>
+    ph = ta.pivothigh(high, 3, 3)
+    pl = ta.pivotlow(low, 3, 3)
+    h1 = ta.valuewhen(not na(ph), ph, 0)
+    h2 = ta.valuewhen(not na(ph), ph, 1)
+    l1 = ta.valuewhen(not na(pl), pl, 0)
+    l2 = ta.valuewhen(not na(pl), pl, 1)
+    int t = 0
+    if h1 > h2 and l1 > l2 and close >= l1
+        t := 1
+    else if h1 < h2 and l1 < l2 and close <= h1
+        t := -1
+    t
+
+dTrend    = request.security(syminfo.tickerid, "D", htfTrend()[1], lookahead = barmerge.lookahead_on)
+h4Trend   = request.security(syminfo.tickerid, "240", htfTrend()[1], lookahead = barmerge.lookahead_on)
+mainTrend = dTrend != 0 ? dTrend : h4Trend
+
+trendText(int t) =>
+    t == 1 ? "صعودی" : t == -1 ? "نزولی" : "خنثی"
+
+// قیمت «نرمال»: برای خط صعودی خود قیمت، برای خط نزولی قرینه‌ی آن (همان منطق، جهت برعکس)
+nL(int s, int off) =>
+    s == 1 ? low[off] : -high[off]
+nH(int s, int off) =>
+    s == 1 ? high[off] : -low[off]
+nC(int s, int off) =>
+    s * close[off]
+
+isPin(float o, float h, float l, float c) =>
+    rng = h - l
+    body = math.abs(c - o)
+    lw = math.min(o, c) - l
+    uw = h - math.max(o, c)
+    rng > 0 and lw >= pinBody * body and lw >= pinRng * rng and uw <= 0.3 * rng
+
+fmt(float x) =>
+    str.tostring(x, format.mintick)
+
+// ───────────────────────── وضعیت هر جهت
+// state: 0 بی‌کار | 1 خط معتبر | 2 خط شکست | 3 باکس شکست، منتظر پولبک | 4 در معامله | 5 منقضی
+type Side
+    int s
+    array<int> pb
+    array<float> pp
+    array<label> tl
+    int state = 0
+    int x1 = 0
+    float y1 = 0.0
+    float slope = 0.0
+    float tol = 0.0
+    int touches = 0
+    int breakBar = 0
+    float topP = 0.0
+    int topBar = 0
+    float boxLo = 0.0
+    float boxHi = 0.0
+    int boxBar = 0
+    int confirmBar = 0
+    bool touched = false
+    int touchBar = 0
+    bool pinSeen = false
+    bool bounceDone = false
+    float fvgTop = na
+    int tradeKind = 0
+    int entryBar = 0
+    float entry = 0.0
+    float sl = 0.0
+    float tp = 0.0
+    line ln
+    box bx
+    line eL
+    line sL
+    line tL
+
+method lineAt(Side st, int b) =>
+    st.y1 + st.slope * (b - st.x1)
+
+method clearDraw(Side st) =>
+    line.delete(st.ln)
+    box.delete(st.bx)
+    for lb in st.tl
+        label.delete(lb)
+    st.tl.clear()
+
+// باکس = کندلی که باعث آخرین موج شد: پایین‌ترین کندل بین سقف قبلی و آخرین سقف
+method calcBox(Side st) =>
+    int s = st.s
+    int tb = st.topBar
+    int j = na
+    if tb - 1 >= st.x1
+        for b = tb - 1 to st.x1
+            int off = bar_index - b
+            float hb = nH(s, off)
+            bool isPh = hb < st.topP
+            if isPh
+                for q = 1 to 2
+                    if hb < nH(s, off + q) or (off - q >= 0 and hb < nH(s, off - q))
+                        isPh := false
+            if isPh
+                j := b
+                break
+    int a = na(j) ? st.x1 : j + 1
+    if a >= tb
+        a := st.x1
+    int org = a
+    float mn = nL(s, bar_index - a)
+    if tb - 1 >= a
+        for b = a to tb - 1
+            float v = nL(s, bar_index - b)
+            if v < mn
+                mn := v
+                org := b
+    st.boxBar := org
+    st.boxLo := nL(s, bar_index - org)
+    st.boxHi := nH(s, bar_index - org)
+    box.delete(st.bx)
+    float top = math.max(s * st.boxLo, s * st.boxHi)
+    float bot = math.min(s * st.boxLo, s * st.boxHi)
+    st.bx := box.new(org, top, bar_index, bot, border_color = cBox, bgcolor = color.new(cBox, 82))
+
+// جدیدترین ترند لاین معتبر که آخرین برخوردش همین کف تازه است؛ اندیس لنگر اول را برمی‌گرداند
+method findLine(Side st) =>
+    int sz = st.pb.size()
+    int bestA = na
+    if sz >= minTouch
+        int nb = st.pb.get(sz - 1)
+        float np = st.pp.get(sz - 1)
+        float tol = tolAtr * unit
+        int bestT = 0
+        for ai = sz - 2 to 0
+            int ab = st.pb.get(ai)
+            float ap = st.pp.get(ai)
+            if nb - ab > lookback
+                break
+            if nb - ab < minSpan or ap >= np
+                continue
+            float slope = (np - ap) / (nb - ab)
+            int touches = 0
+            int lastT = -1000000
+            bool ok = true
+            for k = ai to sz - 1
+                int kb = st.pb.get(k)
+                float d = st.pp.get(k) - (ap + slope * (kb - ab))
+                if d < -tol
+                    ok := false
+                    break
+                if math.abs(d) <= tol and kb - lastT >= minGap
+                    touches += 1
+                    lastT := kb
+            if ok and touches >= minTouch and touches >= bestT
+                for b = ab to nb
+                    if nC(st.s, bar_index - b) < ap + slope * (b - ab) - tol
+                        ok := false
+                        break
+                if ok
+                    bestA := ai
+                    bestT := touches
+    bestA
+
+method applyLine(Side st, int ai) =>
+    int s = st.s
+    int sz = st.pb.size()
+    int nb = st.pb.get(sz - 1)
+    float np = st.pp.get(sz - 1)
+    st.x1 := st.pb.get(ai)
+    st.y1 := st.pp.get(ai)
+    st.slope := (np - st.y1) / (nb - st.x1)
+    st.tol := tolAtr * unit
+    st.touches := 0
+    int lastT = -1000000
+    for k = ai to sz - 1
+        int kb = st.pb.get(k)
+        float d = st.pp.get(k) - st.lineAt(kb)
+        if math.abs(d) <= st.tol and kb - lastT >= minGap
+            st.touches := st.touches + 1
+            lastT := kb
+            st.tl.push(label.new(kb, s * st.pp.get(k), "", style = label.style_circle, size = size.tiny, color = cLine))
+    st.state := 1
+    st.ln := line.new(st.x1, s * st.y1, bar_index, s * st.lineAt(bar_index), color = cLine, width = 2)
+    st.topP := nH(s, bar_index - st.x1)
+    st.topBar := st.x1
+    for b = st.x1 to bar_index
+        float v = nH(s, bar_index - b)
+        if v > st.topP
+            st.topP := v
+            st.topBar := b
+    st.calcBox()
+    st.touched := false
+    st.pinSeen := false
+    st.bounceDone := false
+    st.fvgTop := na
+    if bar_index >= st.topBar + 2
+        for b = st.topBar + 2 to bar_index
+            int off = bar_index - b
+            if nH(s, off) < nL(s, off + 2)
+                st.fvgTop := nL(s, off + 2)
+
+// kind: 1 = تغییر روند (شکست باکس + پولبک) | 2 = برگشت از باکس (پین‌بار + FVG)
+method openTrade(Side st, int kind, float entry, float sl, float tp) =>
+    int s = st.s
+    st.state := 4
+    st.tradeKind := kind
+    st.entryBar := bar_index
+    st.entry := entry
+    st.sl := sl
+    st.tp := tp
+    float rr = math.abs(tp - entry) / math.abs(entry - sl)
+    int realSide = kind == 1 ? -s : s
+    int align = mainTrend == 0 ? 0 : realSide == mainTrend ? 1 : -1
+    color col = realSide == 1 ? cLong : cShort
+    st.eL := line.new(bar_index, s * entry, bar_index, s * entry, color = col, style = line.style_dashed)
+    st.sL := line.new(bar_index, s * sl, bar_index, s * sl, color = cShort, width = 2)
+    st.tL := line.new(bar_index, s * tp, bar_index, s * tp, color = cLong, width = 2)
+    string side = realSide == 1 ? "لانگ ▲" : "شورت ▼"
+    string why = kind == 1 ? "تغییر روند: پولبک به باکس" : "برگشت از باکس: پین‌بار + FVG"
+    string warn = align == -1 ? "\n⚠️ خلاف روند کلی (" + trendText(mainTrend) + ")" : align == 1 ? "\n✓ هم‌جهت با روند کلی" : "\nروند کلی خنثی"
+    string txt = side + "\n" + why + "\nورود: " + fmt(s * entry) + "\nحد ضرر: " + fmt(s * sl) + "\nحد سود: " + fmt(s * tp) + "  (R:R " + str.tostring(math.round(rr, 2)) + ")" + warn
+    color bg = align == -1 ? color.rgb(255, 170, 0) : col
+    if realSide == 1
+        label.new(bar_index, low, txt, style = label.style_label_up, color = bg, textcolor = color.white, size = size.small)
+    else
+        label.new(bar_index, high, txt, style = label.style_label_down, color = bg, textcolor = color.white, size = size.small)
+    alert(syminfo.ticker + " " + timeframe.period + " | سیگنال " + side + " | " + why + " | ورود " + fmt(s * entry) + " حد ضرر " + fmt(s * sl) + " حد سود " + fmt(s * tp) + (align == -1 ? " | ⚠️ خلاف روند کلی" : ""), alert.freq_once_per_bar_close)
+
+// یک کندل بسته‌شده را پردازش می‌کند. خروجی: 1 سیگنال، 2 هشدار مرحله، 0 هیچ
+method step(Side st, bool newPiv, float pivP) =>
+    int s = st.s
+    float o = s * open
+    float h = s == 1 ? high : -low
+    float l = s == 1 ? low : -high
+    float c = s * close
+    int ev = 0
+    string lineName = s == 1 ? "ترند لاین صعودی" : "ترند لاین نزولی"
+    string down = s == 1 ? "پایین" : "بالا"
+
+    if newPiv
+        st.pb.push(bar_index - pivLen)
+        st.pp.push(pivP)
+        if st.pb.size() > 40
+            st.pb.shift()
+            st.pp.shift()
+        if st.state != 3 and st.state != 4
+            int ai = st.findLine()
+            if not na(ai)
+                if st.state == 1
+                    st.clearDraw()
+                else
+                    st.tl := array.new<label>()
+                st.applyLine(ai)
+
+    if st.state == 1 or st.state == 2
+        if st.state == 1
+            float lv = st.lineAt(bar_index)
+            if not na(st.ln)
+                st.ln.set_xy2(bar_index, s * lv)
+            if h > st.topP
+                st.topP := h
+                st.topBar := bar_index
+                st.calcBox()
+                st.touched := false
+                st.pinSeen := false
+                st.bounceDone := false
+                st.fvgTop := na
+            if c < lv - brkAtr * unit
+                st.state := 2
+                st.breakBar := bar_index
+                ev := 2
+                alert(syminfo.ticker + " " + timeframe.period + " | " + lineName + " شکسته شد؛ منتظر شکست باکس", alert.freq_once_per_bar_close)
+        if not na(st.bx)
+            st.bx.set_right(bar_index)
+        if bar_index >= st.topBar + 2 and h < nL(s, 2)
+            st.fvgTop := nL(s, 2)
+        if st.state == 2 and bar_index > st.topBar and c < st.boxLo
+            st.state := 3
+            st.confirmBar := bar_index
+            ev := 2
+            alert(syminfo.ticker + " " + timeframe.period + " | باکس رو به " + down + " شکست؛ تغییر روند تأیید شد، منتظر پولبک", alert.freq_once_per_bar_close)
+        else if not st.bounceDone and bar_index > st.topBar
+            if not st.touched and l <= st.boxHi
+                if c >= st.boxLo
+                    st.touched := true
+                    st.touchBar := bar_index
+                    ev := 2
+                    alert(syminfo.ticker + " " + timeframe.period + " | قیمت به باکس برگشت؛ منتظر پین‌بار و شکست FVG", alert.freq_once_per_bar_close)
+                else
+                    st.bounceDone := true
+            if st.touched and not st.bounceDone
+                if c < st.boxLo
+                    st.bounceDone := true
+                else
+                    if not st.pinSeen and l <= st.boxHi + st.tol and isPin(o, h, l, c)
+                        st.pinSeen := true
+                    if st.pinSeen and (not needFvg or (not na(st.fvgTop) and c > st.fvgTop))
+                        float sl = st.boxLo - slAtr * unit
+                        st.openTrade(2, c, sl, c + bRR * (c - sl))
+                        ev := 1
+                    else if bar_index - st.touchBar >= bWin
+                        st.bounceDone := true
+
+    if st.state == 3
+        if not na(st.bx)
+            st.bx.set_right(bar_index)
+        if bar_index > st.confirmBar and h >= st.boxLo
+            float entry = math.min(math.max(st.boxLo, o), st.boxHi)
+            float sl = st.boxHi + slAtr * unit
+            float risk = sl - entry
+            float best = na
+            for k = 0 to st.pp.size() - 1
+                float p = st.pp.get(k)
+                if p < entry and (entry - p) / risk >= minRR and (na(best) or p > best)
+                    best := p
+            st.openTrade(1, entry, sl, na(best) ? entry - fbRR * risk : best)
+            ev := 1
+        else if bar_index - st.confirmBar > expiry
+            st.state := 5
+
+    if st.state == 4
+        bool first = bar_index == st.entryBar
+        if not (first and st.tradeKind == 2)
+            bool shortN = st.tradeKind == 1
+            bool hitSl = shortN ? h >= st.sl : l <= st.sl
+            bool hitTp = not first and (shortN ? l <= st.tp : h >= st.tp)
+            if hitSl or hitTp
+                st.state := 0
+                bool win = not hitSl
+                label.new(bar_index, s == 1 == shortN ? low : high, win ? "✔ حد سود" : "✖ حد ضرر", style = s == 1 == shortN ? label.style_label_up : label.style_label_down, color = win ? cLong : cShort, textcolor = color.white, size = size.tiny)
+        st.eL.set_x2(bar_index)
+        st.sL.set_x2(bar_index)
+        st.tL.set_x2(bar_index)
+        if not na(st.bx)
+            st.bx.set_right(bar_index)
+    ev
+
+method stageText(Side st) =>
+    string down = st.s == 1 ? "پایین" : "بالا"
+    st.state == 1 ? (st.touched ? "قیمت روی باکس؛ منتظر پین‌بار و FVG" : "خط معتبر (" + str.tostring(st.touches) + " برخورد)") : st.state == 2 ? (st.touched and not st.bounceDone ? "خط شکست، قیمت روی باکس؛ منتظر پین‌بار و FVG" : "خط شکست؛ منتظر شکست باکس رو به " + down) : st.state == 3 ? "باکس شکست؛ منتظر پولبک" : st.state == 4 ? "در معامله" : st.state == 5 ? "پولبک نیامد؛ منقضی شد" : "در جستجوی خط"
+
+// ───────────────────────── اجرا
+var Side up = Side.new(s = 1, pb = array.new<int>(), pp = array.new<float>(), tl = array.new<label>())
+var Side dn = Side.new(s = -1, pb = array.new<int>(), pp = array.new<float>(), tl = array.new<label>())
+
+int evUp = 0
+int evDn = 0
+if barstate.isconfirmed
+    if showUp
+        evUp := up.step(not na(plUp), plUp)
+    if showDn
+        evDn := dn.step(not na(phDn), -phDn)
+
+alertcondition(evUp == 1 or evDn == 1, "سیگنال ورود", "سیگنال ورود طبق استراتژی ترند لاین و باکس")
+alertcondition(evUp == 2 or evDn == 2, "هشدار مرحله", "مرحله‌ی جدید: شکست خط/باکس یا رسیدن به باکس")
+
+var table tbl = table.new(position.top_right, 2, 5, bgcolor = color.new(color.black, 25), border_width = 1)
+if showTbl and barstate.islast
+    table.cell(tbl, 0, 0, "روند روزانه", text_color = color.white, text_size = size.small)
+    table.cell(tbl, 1, 0, trendText(dTrend), text_color = dTrend == 1 ? cLong : dTrend == -1 ? cShort : color.silver, text_size = size.small)
+    table.cell(tbl, 0, 1, "روند ۴ ساعته", text_color = color.white, text_size = size.small)
+    table.cell(tbl, 1, 1, trendText(h4Trend), text_color = h4Trend == 1 ? cLong : h4Trend == -1 ? cShort : color.silver, text_size = size.small)
+    table.cell(tbl, 0, 2, "روند مبنا", text_color = color.white, text_size = size.small)
+    table.cell(tbl, 1, 2, trendText(mainTrend), text_color = mainTrend == 1 ? cLong : mainTrend == -1 ? cShort : color.silver, text_size = size.small)
+    table.cell(tbl, 0, 3, "خط صعودی", text_color = color.white, text_size = size.small)
+    table.cell(tbl, 1, 3, showUp ? up.stageText() : "خاموش", text_color = color.white, text_size = size.small)
+    table.cell(tbl, 0, 4, "خط نزولی", text_color = color.white, text_size = size.small)
+    table.cell(tbl, 1, 4, showDn ? dn.stageText() : "خاموش", text_color = color.white, text_size = size.small)
