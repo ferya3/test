@@ -1,0 +1,10 @@
+{
+  "min_touches": 3,
+  "touch_tol_atr": 0.35,
+  "lookback": 320,
+  "sl_buffer_atr": 0.15,
+  "setup_expiry": 40,
+  "bounce_window": 12,
+  "bounce_rr": 2.0,
+  "require_fvg": true
+}
