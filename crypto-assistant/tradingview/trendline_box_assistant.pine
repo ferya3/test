@@ -6,13 +6,14 @@ indicator("دستیار ترند لاین و باکس", shorttitle = "TL Box Ass
 
 // ───────────────────────── تنظیمات
 grpL = "ترند لاین"
-pivLen   = input.int(3, "طول کف/سقف (کندل در هر طرف)", minval = 1, group = grpL)
+pivLen   = input.int(5, "طول کف/سقف (کندل در هر طرف)", minval = 1, group = grpL)
 minTouch = input.int(3, "حداقل برخورد برای اعتبار خط", minval = 2, group = grpL)
-tolAtr   = input.float(0.35, "تلورانس برخورد (× ATR)", step = 0.05, group = grpL)
-minSpan  = input.int(20, "حداقل طول خط (کندل)", minval = 2, group = grpL)
-minGap   = input.int(4, "حداقل فاصله‌ی دو برخورد (کندل)", minval = 1, group = grpL)
+tolAtr   = input.float(0.2, "تلورانس برخورد (× ATR)", step = 0.05, group = grpL)
+minSpan  = input.int(30, "حداقل طول خط (کندل)", minval = 2, group = grpL)
+minGap   = input.int(8, "حداقل فاصله‌ی دو برخورد (کندل)", minval = 1, group = grpL)
 lookback = input.int(300, "حداکثر عمق جستجو (کندل)", minval = 50, maxval = 900, group = grpL)
-brkAtr   = input.float(0.1, "حاشیه‌ی شکست خط (× ATR)", step = 0.05, group = grpL)
+brkAtr   = input.float(0.25, "حاشیه‌ی شکست خط (× ATR)", step = 0.05, group = grpL)
+swingAtr = input.float(1.0, "حداقل عمق کف/سقف برای شمرده شدن (× ATR)", step = 0.1, minval = 0, group = grpL)
 
 grpT = "معامله"
 slAtr   = input.float(0.15, "فاصله‌ی حد ضرر از باکس (× ATR)", step = 0.05, group = grpT)
@@ -30,6 +31,7 @@ showUp  = input.bool(true, "ترند لاین صعودی (روی کف‌ها)", 
 showDn  = input.bool(true, "ترند لاین نزولی (روی سقف‌ها)", group = grpS)
 showTbl = input.bool(true, "جدول وضعیت", group = grpS)
 cLine   = input.color(color.rgb(120, 130, 145), "رنگ ترند لاین", group = grpS)
+lineW   = input.int(1, "ضخامت ترند لاین", minval = 1, maxval = 4, group = grpS)
 cBox    = input.color(color.rgb(230, 160, 50), "رنگ باکس", group = grpS)
 cLong   = input.color(color.rgb(38, 166, 120), "رنگ لانگ", group = grpS)
 cShort  = input.color(color.rgb(235, 85, 60), "رنگ شورت", group = grpS)
@@ -38,6 +40,11 @@ cShort  = input.color(color.rgb(235, 85, 60), "رنگ شورت", group = grpS)
 unit = ta.sma(ta.tr(true), 100)
 plUp = ta.pivotlow(low, pivLen, pivLen)
 phDn = ta.pivothigh(high, pivLen, pivLen)
+// فیلتر نویز: کف/سقفی شمرده می‌شود که اطرافش حرکت واقعی (حداقل swingAtr × ATR) داشته باشد
+winHi = ta.highest(high, 2 * pivLen + 1)
+winLo = ta.lowest(low, 2 * pivLen + 1)
+upPiv = not na(plUp) and winHi - plUp >= swingAtr * unit
+dnPiv = not na(phDn) and phDn - winLo >= swingAtr * unit
 
 // روند کلی: سقف و کف بالاتر = صعودی (1)، پایین‌تر = نزولی (-1)، وگرنه خنثی (0)
 htfTrend() =>
@@ -219,7 +226,7 @@ method applyLine(Side st, int ai) =>
             lastT := kb
             st.tl.push(label.new(kb, s * st.pp.get(k), "", style = label.style_circle, size = size.tiny, color = cLine))
     st.state := 1
-    st.ln := line.new(st.x1, s * st.y1, bar_index, s * st.lineAt(bar_index), color = cLine, width = 2)
+    st.ln := line.new(st.x1, s * st.y1, bar_index, s * st.lineAt(bar_index), color = cLine, width = lineW)
     st.topP := nH(s, bar_index - st.x1)
     st.topBar := st.x1
     for b = st.x1 to bar_index
@@ -386,9 +393,9 @@ int evUp = 0
 int evDn = 0
 if barstate.isconfirmed
     if showUp
-        evUp := up.step(not na(plUp), plUp)
+        evUp := up.step(upPiv, plUp)
     if showDn
-        evDn := dn.step(not na(phDn), -phDn)
+        evDn := dn.step(dnPiv, -phDn)
 
 alertcondition(evUp == 1 or evDn == 1, "سیگنال ورود", "سیگنال ورود طبق استراتژی ترند لاین و باکس")
 alertcondition(evUp == 2 or evDn == 2, "هشدار مرحله", "مرحله‌ی جدید: شکست خط/باکس یا رسیدن به باکس")
