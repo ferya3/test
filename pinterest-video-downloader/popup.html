@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>Pinterest Video Downloader</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon32.png" width="24" height="24" alt="">
+    <h1>دانلود ویدیوی پینترست</h1>
+  </header>
+
+  <form id="form">
+    <label for="input">لینک پین (یا pin.it)</label>
+    <div class="row">
+      <input id="input" type="text" dir="ltr" placeholder="https://www.pinterest.com/pin/123456789/" autocomplete="off" spellcheck="false">
+      <button id="find" type="submit">جستجو</button>
+    </div>
+  </form>
+
+  <p id="status" role="status"></p>
+  <div id="results"></div>
+
+  <section id="page-section" hidden>
+    <h2>ویدیوهای این صفحه</h2>
+    <div id="page-pins"></div>
+  </section>
+
+  <footer>راهنما: روی هر ویدیو در پینترست ماوس را نگه دارید تا دکمه‌ی «دانلود» ظاهر شود.</footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

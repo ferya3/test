@@ -1,0 +1,82 @@
+{
+  "manifest_version": 3,
+  "name": "Pinterest Video Downloader",
+  "short_name": "Pin Video DL",
+  "version": "1.0.0",
+  "description": "دانلود ویدیوهای پینترست با بالاترین کیفیت موجود",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "دانلود ویدیوی پینترست",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["downloads", "contextMenus", "activeTab"],
+  "host_permissions": [
+    "*://*.pinterest.com/*",
+    "*://pinterest.com/*",
+    "*://*.pinterest.ca/*",
+    "*://*.pinterest.co.uk/*",
+    "*://*.pinterest.de/*",
+    "*://*.pinterest.fr/*",
+    "*://*.pinterest.es/*",
+    "*://*.pinterest.it/*",
+    "*://*.pinterest.com.au/*",
+    "*://*.pinterest.com.mx/*",
+    "*://*.pinterest.jp/*",
+    "*://*.pinterest.pt/*",
+    "*://*.pinterest.nl/*",
+    "*://*.pinterest.se/*",
+    "*://*.pinterest.ch/*",
+    "*://*.pinterest.at/*",
+    "*://*.pinterest.ie/*",
+    "*://*.pinterest.nz/*",
+    "*://*.pinterest.ph/*",
+    "*://*.pinterest.cl/*",
+    "*://*.pinterest.co.kr/*",
+    "*://pin.it/*",
+    "*://*.pinimg.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.pinterest.com/*",
+        "*://pinterest.com/*",
+        "*://*.pinterest.ca/*",
+        "*://*.pinterest.co.uk/*",
+        "*://*.pinterest.de/*",
+        "*://*.pinterest.fr/*",
+        "*://*.pinterest.es/*",
+        "*://*.pinterest.it/*",
+        "*://*.pinterest.com.au/*",
+        "*://*.pinterest.com.mx/*",
+        "*://*.pinterest.jp/*",
+        "*://*.pinterest.pt/*",
+        "*://*.pinterest.nl/*",
+        "*://*.pinterest.se/*",
+        "*://*.pinterest.ch/*",
+        "*://*.pinterest.at/*",
+        "*://*.pinterest.ie/*",
+        "*://*.pinterest.nz/*",
+        "*://*.pinterest.ph/*",
+        "*://*.pinterest.cl/*",
+        "*://*.pinterest.co.kr/*"
+      ],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
