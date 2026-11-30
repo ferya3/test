@@ -42,10 +42,15 @@
 | `pcb/fab/vacuum-auto-gerbers.zip` | برای سفارش به چاپخانه‌ی PCB (گربر + دریل). بگویید «یک‌رو، FR4، ۱.۶ میلی‌متر» |
 | `pcb/fab/toner-transfer-bottom-copper-1to1.pdf` | برای ساخت خانگی: با پرینتر لیزری **۱۰۰٪ (بدون Fit to page) و بدون آینه** چاپ کنید |
 | `pcb/fab/assembly-top.pdf` | نقشه‌ی جای قطعات از رو (برای مونتاژ) |
-| `pcb/fab/preview-top.png` ، `preview-copper-from-below.png` | تصویر برد از رو و مسی از زیر |
+| `pcb/fab/3d-view.png` ، `3d-top.png` ، `3d-bottom.png` | تصویر سه‌بعدی برد مونتاژشده (مورب، از بالا، از زیر) |
+| `pcb/fab/vacuum-auto.step` | مدل سه‌بعدی STEP برای باز کردن در FreeCAD، SolidWorks یا Fusion و طراحی جعبه |
+| `pcb/fab/preview-top.png` ، `preview-copper-from-below.png` | تصویر دوبعدی برد از رو و مسی از زیر |
 | `pcb/bom.csv` | لیست قطعات |
 | `pcb/vacuum-auto.kicad_pcb` | فایل KiCad 7 برای ویرایش |
 | `pcb/make_board.py` ، `check_board.py` ، `export.sh` | اسکریپت ساخت برد، بررسی اتصالات/فاصله‌ها و خروجی گرفتن |
+| `pcb/3d/` | اسکریپت‌های رندر سه‌بعدی (STEP به glTF با OCP، رندر با three.js) |
+
+![PCB 3D](pcb/fab/3d-view.png)
 
 ![PCB](pcb/fab/preview-top.png)
 

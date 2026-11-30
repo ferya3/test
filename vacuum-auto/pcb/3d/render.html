@@ -1,0 +1,82 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>html,body{margin:0;overflow:hidden;background:#fff}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body><script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const q = new URLSearchParams(location.search), view = q.get('view') || 'iso';
+const W = innerWidth, H = innerHeight;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(W, H); r.setPixelRatio(1); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(r.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(view === 'bottom' ? 0x2b2f36 : 0xeef1f5);
+const pm = new THREE.PMREMGenerator(r); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(-60, 140, 80); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 400 }); sun.shadow.bias = -0.0004;
+scene.add(sun);
+
+const gltf = await new GLTFLoader().loadAsync('/board.glb');
+const root = gltf.scene; root.scale.setScalar(1000); root.rotation.x = -Math.PI / 2; scene.add(root);
+root.updateMatrixWorld(true);
+const boardMat = new THREE.MeshStandardMaterial({ color: 0x0f4d2a, roughness: 0.4, metalness: 0.0 });
+const bb = new THREE.Box3();
+root.traverse(o => { if (!o.isMesh) return;
+  o.castShadow = o.receiveShadow = true;
+  if (/_PCB/.test(o.name)) { o.material = boardMat; bb.union(new THREE.Box3().setFromObject(o)); } });
+{ const all = new THREE.Box3().setFromObject(root); console.log('all', JSON.stringify(all));
+  const L=[]; root.traverse(o=>{ if(o.isMesh){ const b=new THREE.Box3().setFromObject(o); const s=b.getSize(new THREE.Vector3()); L.push([o.name, s.x.toFixed(1), s.y.toFixed(1), s.z.toFixed(1), b.min.y.toFixed(1)]);} });
+  L.sort((a,b)=>b[1]*b[3]-a[1]*a[3]); console.log(JSON.stringify(L.slice(0,6))); }
+console.log('board', JSON.stringify(bb));
+const top = bb.max.y, bot = bb.min.y, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+// KiCad board coordinates (mm, origin top-left) -> scene
+const P = (x, y, h = 0) => new THREE.Vector3(bb.min.x + x, top + h, bb.min.z + y);
+
+const tl = new THREE.TextureLoader();
+const overlay = async (url, y, flip) => { const t = await tl.loadAsync(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(100.076, 98.095),
+    new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.5, metalness: flip ? 0.35 : 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  m.rotation.x = flip ? Math.PI / 2 : -Math.PI / 2; if (flip) m.scale.y = -1;
+  m.position.set(cx, y, cz); m.receiveShadow = true; scene.add(m); };
+await overlay('/tex_top.png', top + 0.02, false);
+await overlay('/tex_bottom.png', bot - 0.02, true);
+
+// --- parts without a KiCad 3D model: 5x20 fuse in clips, and the two wire links ---
+const metal = new THREE.MeshStandardMaterial({ color: 0xd9d9d9, metalness: 1, roughness: 0.25 });
+const add = (g, m, p) => { const o = new THREE.Mesh(g, m); o.position.copy(p); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
+for (const x of [13.5, 28.5]) {
+  add(new THREE.BoxGeometry(6.4, 4.5, 0.4), metal, P(x, 17 - 2.6, 2.6));
+  add(new THREE.BoxGeometry(6.4, 4.5, 0.4), metal, P(x, 17 + 2.6, 2.6));
+  add(new THREE.BoxGeometry(6.4, 0.4, 5.6), metal, P(x, 17, 0.2));
+}
+const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 0.9, roughness: 0.05, thickness: 0.5, transparent: true, opacity: 0.55 });
+const fuse = add(new THREE.CylinderGeometry(2.5, 2.5, 13.8, 32), glass, P(21, 17, 4.3)); fuse.rotation.z = Math.PI / 2;
+for (const x of [11.6, 30.4]) { const c = add(new THREE.CylinderGeometry(2.55, 2.55, 3.1, 32), metal, P(x - 0.9, 17, 4.3)); c.rotation.z = Math.PI / 2; }
+const wireEl = add(new THREE.CylinderGeometry(0.15, 0.15, 13.8, 8), new THREE.MeshStandardMaterial({ color: 0x555555 }), P(21, 17, 4.3)); wireEl.rotation.z = Math.PI / 2;
+const link = (x1, y1, x2, y2, h, mat, rad) => {
+  const pts = [P(x1, y1, -0.5), P(x1, y1, h), P(x2, y2, h), P(x2, y2, -0.5)];
+  const curve = new THREE.CurvePath(); for (let i = 0; i < 3; i++) curve.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+  const o = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, rad, 12, false), mat); o.castShadow = true; scene.add(o); };
+link(44.5, 44, 67.36, 44, 1.6, new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.5 }), 0.7);   // JP1 insulated
+link(80.05, 41.5, 64.81, 41.5, 0.6, metal, 0.35);                                                            // JP2 bare
+
+// soft shadow catcher
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.ShadowMaterial({ opacity: 0.18 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = bot - 4; ground.receiveShadow = true;
+if (view !== 'bottom') scene.add(ground);
+
+const cam = new THREE.PerspectiveCamera(view === 'iso' ? 32 : 20, W / H, 1, 2000);
+const c = new THREE.Vector3(cx, top, cz);
+if (view === 'iso') cam.position.set(cx - 95, top + 135, cz + 150);
+if (view === 'top') cam.position.set(cx, top + 330, cz + 0.01);
+if (view === 'side') cam.position.set(cx + 10, top + 55, cz + 185);
+if (view === 'bottom') { cam.position.set(cx, bot - 330, cz + 0.01); cam.up.set(0, 0, -1); }
+cam.lookAt(view === 'iso' ? c.clone().add(new THREE.Vector3(0, 0, 4)) : c);
+if (view === 'bottom') { const l = new THREE.DirectionalLight(0xffffff, 1.4); l.position.set(40, -150, 60); scene.add(l); }
+r.render(scene, cam);
+requestAnimationFrame(() => { r.render(scene, cam); window.done = true; });
+</script></body></html>

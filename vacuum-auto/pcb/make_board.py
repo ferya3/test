@@ -38,6 +38,11 @@ for ref, (lib, name, x, y, rot, val, padnets) in PARTS.items():
     for p in fp.Pads():
         if p.GetNumber() in padnets:
             p.SetNet(net(padnets[p.GetNumber()]))
+    if ref in ("U1", "U2"):        # show the IC itself sitting in the socket in the 3D view
+        m = pcbnew.FP_3DMODEL()
+        m.m_Filename = "${KICAD6_3DMODEL_DIR}/Package_DIP.3dshapes/" + name.replace("_Socket", "") + ".wrl"
+        m.m_Offset = pcbnew.VECTOR3D(0, 0, 3.2)
+        fp.Models().push_back(m)
     board.Add(fp); fps[ref] = fp
 
 # --- wire links (bare wire on the component side, no copper between pads) ---

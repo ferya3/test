@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 B=vacuum-auto.kicad_pcb
 python3 make_board.py
 python3 check_board.py
-rm -rf fab && mkdir -p fab/gerber
+rm -rf fab/gerber fab/*.zip && mkdir -p fab/gerber   # keeps the PNG/STEP renders
 kicad-cli pcb export gerbers --layers "B.Cu,B.Mask,F.Silkscreen,Edge.Cuts" -o fab/gerber/ $B
 kicad-cli pcb export drill --format excellon --excellon-units mm --excellon-separate-th -o fab/gerber/ $B
 (cd fab/gerber && zip -q ../vacuum-auto-gerbers.zip *)
