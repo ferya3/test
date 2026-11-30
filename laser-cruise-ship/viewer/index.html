@@ -1,0 +1,358 @@
+<title>کشتی کروز بالسا</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap">
+<style>
+/* Layout: one working bench. Model stage on top, the current assembly step beside/below it, then the cut sheets. */
+:root {
+  --bg: #edf1f3;
+  --surface: #ffffff;
+  --ink: #13222c;
+  --muted: #586a75;
+  --line: #d2dbe0;
+  --accent: #d9530b;
+  --accent-ink: #ffffff;
+  --stage-a: #dfe8ec;
+  --stage-b: #c6d4db;
+  --chip: #e4ebee;
+  --font: "Vazirmatn", "Tahoma", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c171e; --surface: #13212a; --ink: #e5edf1; --muted: #8fa1ac; --line: #233440;
+    --accent: #ff7a33; --accent-ink: #1a0d05; --stage-a: #132430; --stage-b: #0a141a; --chip: #1b2c37;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c171e; --surface: #13212a; --ink: #e5edf1; --muted: #8fa1ac; --line: #233440;
+  --accent: #ff7a33; --accent-ink: #1a0d05; --stage-a: #132430; --stage-b: #0a141a; --chip: #1b2c37;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.75;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 48px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 22px; }
+header { display: grid; gap: 8px; }
+h1 { margin: 0; font-size: clamp(1.6rem, 3.4vw, 2.3rem); font-weight: 800; line-height: 1.3; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); max-width: 62ch; }
+.specs { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
+.specs li { background: var(--chip); border-radius: 999px; padding: 2px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.bench { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
+@media (max-width: 860px) { .bench { grid-template-columns: minmax(0, 1fr); } }
+.stage {
+  position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--stage-a), var(--stage-b));
+  aspect-ratio: 16 / 10; max-width: 100%; min-height: 280px;
+}
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.stage .hint { position: absolute; inset-inline-start: 12px; bottom: 10px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.stage .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); text-align: center; padding: 20px; }
+.views { position: absolute; top: 10px; inset-inline-end: 10px; display: flex; gap: 6px; }
+.views button, .nav button {
+  font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 8px; padding: 4px 10px; cursor: pointer;
+}
+.views button:hover, .nav button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.step { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+.count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.count b { color: var(--accent); font-size: 26px; font-weight: 800; margin-inline-end: 4px; }
+.step h2 { margin: 0; font-size: 20px; line-height: 1.4; text-wrap: balance; }
+.step p { margin: 0; }
+.codes { display: flex; flex-wrap: wrap; gap: 6px; }
+.codes span {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 12.5px; direction: ltr;
+  border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 0 7px;
+}
+.range { width: 100%; accent-color: var(--accent); }
+.nav { display: flex; gap: 8px; }
+.nav button { flex: 1; padding: 8px 10px; font-size: 14px; }
+.nav button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.nav button:disabled { opacity: .45; cursor: default; }
+.tip { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+section { display: grid; gap: 10px; }
+section h2 { margin: 0; font-size: 19px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+.cols > div { min-width: 0; }
+.cols h3 { margin: 0 0 4px; font-size: 15px; }
+.cols p, .cols ul { margin: 0; color: var(--muted); }
+.cols ul { padding-inline-start: 18px; }
+.legend { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 18px; height: 3px; display: inline-block; border-radius: 2px; }
+.sheets { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow-x: auto; max-height: 560px; overflow-y: auto; }
+.sheets img { display: block; width: 100%; min-width: 520px; height: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: start; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; }
+.tablebox { overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+
+<div class="wrap" dir="rtl" lang="fa">
+  <header>
+    <h1>کشتی کروز بالسا</h1>
+    <p class="lede">پازل سه‌بعدی بدون چسب برای برش لیزری. همهٔ قطعه‌ها با زبانه و شیار در هم قفل می‌شوند. مراحل را یکی‌یکی جلو بروید تا ببینید هر قطعه کجا می‌نشیند.</p>
+    <ul class="specs">
+      <li>طول ۴۳ سانتی‌متر</li>
+      <li>ارتفاع حدود ۱۴ سانتی‌متر</li>
+      <li>۶۰ قطعه</li>
+      <li>۹ ورق ۴۵۰×۱۰۰ میلی‌متر</li>
+      <li>بالسای ۳ میلی‌متری</li>
+    </ul>
+  </header>
+
+  <div class="bench">
+    <div class="stage" id="stage">
+      <canvas id="c" aria-label="مدل سه‌بعدی کشتی"></canvas>
+      <div class="views">
+        <button id="v-iso" type="button">سه‌رخ</button>
+        <button id="v-side" type="button">کنار</button>
+        <button id="v-top" type="button">بالا</button>
+      </div>
+      <div class="hint">بکشید تا بچرخد · اسکرول برای بزرگ‌نمایی</div>
+      <div class="msg" id="msg">در حال بارگذاری مدل…</div>
+    </div>
+
+    <aside class="step" aria-live="polite">
+      <div class="count"><b id="n">۱</b>از <span id="total">۱۶</span> مرحله</div>
+      <h2 id="title">صفحهٔ کف</h2>
+      <p id="text"></p>
+      <div class="codes" id="codes"></div>
+      <input class="range" id="range" type="range" min="1" max="16" value="16" aria-label="مرحلهٔ مونتاژ">
+      <div class="nav">
+        <button id="prev" type="button">قبلی</button>
+        <button id="next" type="button" class="primary">بعدی</button>
+      </div>
+      <div class="tip">قطعه‌های همین مرحله نارنجی‌اند. حرف S یعنی سمت راست کشتی و P یعنی سمت چپ (از عقب به جلو نگاه کنید). سمت حکاکی‌شده همیشه رو به بیرون است.</div>
+    </aside>
+  </div>
+
+  <section>
+    <h2>نقشهٔ برش</h2>
+    <div class="cols">
+      <div>
+        <p><span class="legend"><span class="sw" style="background:#d00000"></span>قرمز: برش کامل</span><br>
+        <span class="legend"><span class="sw" style="background:#1f3fbf"></span>آبی: حکاکی (پنجره‌ها و جزئیات، با حالت Fill پررنگ‌تر می‌شود)</span><br>
+        <span class="legend"><span class="sw" style="background:#008a00"></span>سبز: شمارهٔ قطعه، اختیاری است و می‌شود خاموشش کرد</span></p>
+      </div>
+      <div>
+        <p>اول فقط «شانهٔ تست» را از ورق ۵ ببرید. ببینید تکه‌ای از همان چوب در کدام شیار سفت جا می‌رود. اگر شیار ۳٫۰ مناسب نبود، فایل‌ها را با ضخامت واقعی چوب دوباره بسازید.</p>
+      </div>
+    </div>
+    <div class="sheets"><img src="sheets.png" alt="۹ ورق برش با قطعه‌های چیده‌شده" loading="lazy"></div>
+  </section>
+
+  <section>
+    <h2>تنظیمات شروع لیزر</h2>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>دستگاه</th><th>برش ۳ میلی‌متر</th><th>حکاکی</th></tr></thead>
+        <tbody>
+          <tr><td>دیود ۵ تا ۱۰ وات</td><td>۱۰۰٪ توان، ۳۰۰ تا ۵۰۰ mm/min، ۱ تا ۲ پاس</td><td>۲۰ تا ۳۰٪، ۱۵۰۰ تا ۳۰۰۰ mm/min</td></tr>
+          <tr><td>CO2 چهل وات</td><td>۳۰ تا ۴۰٪، ۱۵ تا ۲۰ mm/s</td><td>۱۰ تا ۱۵٪، ۱۵۰ تا ۲۰۰ mm/s</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="lede">این اعداد فقط نقطهٔ شروع‌اند و باید روی یک تکهٔ اضافه امتحانشان کنید. Air assist را روشن بگذارید و دستگاه را حین کار تنها نگذارید.</p>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function () {
+  const STEPS = [
+    { t: "صفحهٔ کف", c: ["BP"], d: "صفحهٔ کف را صاف روی میز بگذارید. شیارهایش جای همهٔ قطعه‌های بدنه را نشان می‌دهند." },
+    { t: "تیرهٔ مرکزی", c: ["SP"], d: "زبانه‌های پایین تیره را در شیارهای خط وسط کف فرو کنید. شکاف‌های باز تیره باید رو به بالا باشند." },
+    { t: "دیواره‌های عرضی", c: ["B1", "…", "B8"], d: "هر دیواره را از بالا روی شکاف تیره بیندازید تا زبانه‌های پایینش در کف بنشیند. B1 پاشنهٔ صاف عقب است و ردیف پنجره‌هایش رو به بیرون قرار می‌گیرد." },
+    { t: "بدنهٔ کناری", c: ["H1S", "H1P", "…", "H4S", "H4P"], d: "هشت دیوارهٔ بدنه با ردیف پنجره‌های گرد. H1 بلندترین است و از عقب شروع می‌شود، H4 به دماغه می‌رسد. لبهٔ هر تکه پشت یک دیوارهٔ عرضی به تکهٔ بعدی می‌رسد." },
+    { t: "عرشهٔ اصلی", c: ["D0", "FM"], d: "عرشه را از بالا پایین بیاورید تا همهٔ زبانه‌ها هم‌زمان در شیارها بروند. از عقب شروع کنید و آرام فشار دهید. دکل کوچک FM روی عرشهٔ جلو می‌نشیند." },
+    { t: "دیوارهای طبقهٔ ۱", c: ["W1S", "W1P", "W1F", "W1R"], d: "دو دیوار بلند کناری و بعد دیوار جلو و عقب. دیوارهای جلو و عقب بین دو دیوار کناری قرار می‌گیرند." },
+    { t: "عرشهٔ ۱", c: ["P1"], d: "سقف طبقهٔ ۱ را روی زبانه‌های بالای دیوارها بنشانید." },
+    { t: "طبقهٔ ۲ و قایق‌های نجات", c: ["W2S", "W2P", "W2F", "W2R", "L1S…L5P"], d: "دیوارهای طبقهٔ ۲ عقب‌تر از لبه می‌نشینند و یک راهروی بیرونی باز می‌گذارند. ده قایق نجات در همین راهرو و در شیارهای خودشان جا می‌روند." },
+    { t: "عرشهٔ ۲", c: ["P2"], d: "این عرشه پهن‌تر از دیوارهاست و مثل سایبان روی قایق‌های نجات قرار می‌گیرد." },
+    { t: "طبقهٔ ۳، بالکن‌ها", c: ["W3S", "W3P", "W3F", "W3R"], d: "دیوارهای کناری این طبقه خط بالکن‌ها و نرده را دارند." },
+    { t: "عرشهٔ ۳", c: ["P3"], d: "سقف طبقهٔ ۳ را بگذارید." },
+    { t: "طبقهٔ ۴، پل فرماندهی", c: ["W4S", "W4P", "W4F", "W4R"], d: "دیوار جلوی این طبقه ردیف پنجره‌های پل فرماندهی را دارد." },
+    { t: "عرشهٔ ۴ و دکل رادار", c: ["P4", "RM", "RC"], d: "عرشه با بال‌های پل فرماندهی که از دو طرف بیرون می‌زنند. دکل رادار را جلوی عرشه بگذارید و تیرک RC را از بالا در شکاف آن جا بیندازید. استخر و جکوزی‌ها روی همین عرشه حکاکی شده‌اند." },
+    { t: "طبقهٔ ۵", c: ["W5S", "W5P", "W5F", "W5R"], d: "دیوارهای شیشه‌ای طبقهٔ بالا." },
+    { t: "عرشهٔ آفتاب", c: ["P5"], d: "بالاترین عرشه با مسیر دویدن و استخر کوچک حکاکی‌شده." },
+    { t: "دودکش", c: ["FC", "FS", "FP"], d: "سه تکهٔ دودکش کنار هم در دو شیار پهن عرشهٔ بالا می‌روند. تکهٔ وسط بلندتر است. کشتی کامل شد." }
+  ];
+  function stepOf(label) {
+    if (label === "BP") return 1;
+    if (label === "SP") return 2;
+    if (/^B\d/.test(label)) return 3;
+    if (/^H\d/.test(label)) return 4;
+    if (label === "D0" || label === "FM") return 5;
+    if (/^W1/.test(label)) return 6;
+    if (label === "P1") return 7;
+    if (/^W2/.test(label) || /^L\d/.test(label)) return 8;
+    if (label === "P2") return 9;
+    if (/^W3/.test(label)) return 10;
+    if (label === "P3") return 11;
+    if (/^W4/.test(label)) return 12;
+    if (label === "P4" || label === "RM" || label === "RC") return 13;
+    if (/^W5/.test(label)) return 14;
+    if (label === "P5") return 15;
+    if (/^F/.test(label)) return 16;
+    return 16;
+  }
+  const fa = (n) => Number(n).toLocaleString("fa-IR");
+  const $ = (id) => document.getElementById(id);
+  const total = STEPS.length;
+  $("total").textContent = fa(total);
+  let step = total;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  function renderStepText() {
+    const s = STEPS[step - 1];
+    $("n").textContent = fa(step);
+    $("title").textContent = s.t;
+    $("text").textContent = s.d;
+    $("codes").replaceChildren(...s.c.map((c) => { const e = document.createElement("span"); e.textContent = c; return e; }));
+    $("range").value = String(step);
+    $("prev").disabled = step <= 1;
+    $("next").disabled = step >= total;
+  }
+  renderStepText();
+
+  if (!window.THREE) { $("msg").textContent = "نمایشگر سه‌بعدی بارگذاری نشد. صفحه را دوباره باز کنید."; return; }
+
+  const canvas = $("c");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1.6, 5, 5000);
+  camera.up.set(0, 0, 1);
+  const target = new THREE.Vector3(215, 0, 55);
+  const controls = new THREE.OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.target.copy(target);
+  controls.minDistance = 120; controls.maxDistance = 1600;
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 0.75));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(300, 500, 700); scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.3); fill.position.set(-400, -300, 200); scene.add(fill);
+
+  const VIEWS = {
+    iso: [new THREE.Vector3(545, 345, 245)],
+    side: [new THREE.Vector3(215, 650, 62)],
+    top: [new THREE.Vector3(214, -1, 700)]
+  };
+  function setView(k) {
+    camera.position.copy(VIEWS[k][0]);
+    controls.target.copy(target);
+    controls.update();
+  }
+  setView("iso");
+  $("v-iso").onclick = () => setView("iso");
+  $("v-side").onclick = () => setView("side");
+  $("v-top").onclick = () => setView("top");
+
+  const WOOD = { hull: 0xe3c592, deck: 0xead0a2, top: 0xead0a2 };
+  function woodFor(p) {
+    if (p.label === "BP" || p.label === "SP" || /^B\d/.test(p.label)) return 0xd9b67c;
+    if (/^H\d/.test(p.label)) return 0xe2c088;
+    if (/^P\d|^D0/.test(p.label)) return 0xedd5a8;
+    if (/^L\d/.test(p.label)) return 0xf0dcb4;
+    return 0xe8cc98;
+  }
+  const items = [];
+  let T = 3;
+
+  function buildPart(p) {
+    const outer = new THREE.Group();
+    const inner = new THREE.Group();
+    const U = new THREE.Vector3(...p.u), V = new THREE.Vector3(...p.v);
+    const N = new THREE.Vector3().crossVectors(U, V);
+    const m = new THREE.Matrix4().makeBasis(U, V, N);
+    m.setPosition(p.o[0], p.o[1], p.o[2]);
+    inner.matrixAutoUpdate = false; inner.matrix.copy(m);
+    const base = woodFor(p);
+    const mat = new THREE.MeshStandardMaterial({ color: base, roughness: 0.88, metalness: 0 });
+    const edgeMat = new THREE.LineBasicMaterial({ color: 0x8a6a40, transparent: true, opacity: 0.55 });
+    for (const s of p.shapes) {
+      const sh = new THREE.Shape(s.outer.map(([x, y]) => new THREE.Vector2(x, y)));
+      for (const h of s.holes) sh.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
+      const g = new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: false, curveSegments: 1 });
+      inner.add(new THREE.Mesh(g, mat));
+      inner.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), edgeMat));
+    }
+    if (p.engrave.length) {
+      const pts = [];
+      for (const ln of p.engrave) for (let i = 0; i < ln.length - 1; i++) {
+        pts.push(ln[i][0], ln[i][1], T + 0.06, ln[i + 1][0], ln[i + 1][1], T + 0.06);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+      inner.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x5a3c1e, transparent: true, opacity: 0.8 })));
+    }
+    outer.add(inner);
+    scene.add(outer);
+    return { p, outer, mat, base, step: stepOf(p.label), anim: null };
+  }
+
+  const accent = new THREE.Color();
+  function applyStep(animate) {
+    accent.set(cssVar("--accent") || "#d9530b");
+    const now = performance.now();
+    for (const it of items) {
+      const vis = it.step <= step;
+      const wasVisible = it.outer.visible;
+      it.outer.visible = vis;
+      if (it.step === step) it.mat.color.copy(accent).lerp(new THREE.Color(it.base), 0.35);
+      else it.mat.color.setHex(it.base);
+      if (vis && it.step === step && animate && !reduce && !wasVisible) it.anim = { t0: now, from: 70 };
+      else if (!vis || it.step !== step) { it.anim = null; it.outer.position.z = 0; }
+    }
+    renderStepText();
+  }
+  function go(s) { const prev = step; step = Math.max(1, Math.min(total, s)); applyStep(step > prev); }
+  $("prev").onclick = () => go(step - 1);
+  $("next").onclick = () => go(step + 1);
+  $("range").oninput = (e) => go(Number(e.target.value));
+
+  function resize() {
+    const r = canvas.parentElement.getBoundingClientRect();
+    renderer.setSize(r.width, r.height, false);
+    camera.aspect = r.width / Math.max(1, r.height);
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(canvas.parentElement);
+  const themeChange = () => applyStep(false);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeChange);
+  new MutationObserver(themeChange).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  function loop(now) {
+    for (const it of items) {
+      if (!it.anim) continue;
+      const k = Math.min(1, (now - it.anim.t0) / 650);
+      const e = 1 - Math.pow(1 - k, 3);
+      it.outer.position.z = it.anim.from * (1 - e);
+      if (k >= 1) it.anim = null;
+    }
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+
+  fetch("model.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((data) => {
+    T = data.t;
+    for (const p of data.parts) items.push(buildPart(p));
+    $("msg").hidden = true;
+    resize();
+    applyStep(false);
+    requestAnimationFrame(loop);
+  }).catch(() => { $("msg").textContent = "فایل مدل بارگذاری نشد. صفحه را دوباره باز کنید."; });
+})();
+</script>
