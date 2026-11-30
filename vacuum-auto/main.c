@@ -1,12 +1,12 @@
 /*
  * ATtiny13A — کنترل خودکار سه موتور جاروبرقی
  *
- *              ATtiny13A
+ *              ATtiny13A                      (مطابق PCB در پوشه‌ی pcb/)
  *            +----u----+
  *   RESET  1 |PB5   VCC| 8  +5V
- *   LED    2 |PB3   PB2| 7  -> ULN2003 IN3 -> رله موتور ۳
- *   BUTTON 3 |PB4   PB1| 6  -> ULN2003 IN2 -> رله موتور ۲
- *   GND    4 |GND   PB0| 5  -> ULN2003 IN1 -> رله موتور ۱
+ *   LED    2 |PB3   PB2| 7  -> ULN2003 IN1 -> رله K1 (موتور ۱)
+ *   BUTTON 3 |PB4   PB1| 6  -> ULN2003 IN2 -> رله K2 (موتور ۲)
+ *   GND    4 |GND   PB0| 5  -> ULN2003 IN3 -> رله K3 (موتور ۳)
  *            +---------+
  *
  * کلاک: اسیلاتور داخلی 9.6MHz با تقسیم ۸ (فیوز پیش‌فرض کارخانه) = 1.2MHz
@@ -34,7 +34,7 @@ ISR(TIM0_COMPA_vect)
 int main(void)
 {
     static ctrl_t c;
-    uint8_t last = 0;
+    uint8_t last = 0, m;
 
     wdt_enable(WDTO_1S);                       /* اگر برنامه گیر کرد، ریست می‌شود */
 
@@ -54,8 +54,9 @@ int main(void)
         while (last != tick8) {                /* خواندن ۸ بیتی اتمیک است */
             last++;
             ctrl_tick(&c, !(PINB & (1 << BTN_PIN)));
+            m = c.motors;                      /* موتور۱→PB2، موتور۲→PB1، موتور۳→PB0 (مسیر ساده‌تر روی PCB) */
             PORTB = (uint8_t)((1 << BTN_PIN)
-                  | (c.motors & MOTOR_PINS)
+                  | ((m & 1) << PB2) | (m & (1 << PB1)) | ((m >> 2) & 1)
                   | (c.led ? (1 << LED_PIN) : 0));
         }
         wdt_reset();

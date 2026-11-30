@@ -1,3 +1,4 @@
 *.elf
 *.hex
 test/sim
+__pycache__/
