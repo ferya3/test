@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <title>بک‌لینک‌یاب</title>
+    <link rel="stylesheet" href="src/style.css">
+    <link rel="stylesheet" href="src/popup.css">
+</head>
+<body>
+    <header class="bar">
+        <h1>بک‌لینک‌یاب</h1>
+        <button type="button" class="link" id="open-options">تنظیمات</button>
+    </header>
+
+    <section class="controls">
+        <label class="field">
+            <span>سایت</span>
+            <select id="site"></select>
+        </label>
+        <label class="field">
+            <span>منبع داده</span>
+            <select id="provider"></select>
+        </label>
+        <div class="row">
+            <button type="button" class="primary" id="fetch">نمایش بک‌لینک‌ها</button>
+            <button type="button" id="register-current" class="hidden">ثبت این سایت</button>
+        </div>
+    </section>
+
+    <p id="message" class="notice hidden" role="status"></p>
+
+    <section id="results" class="hidden">
+        <div class="summary">
+            <div><strong id="stat-links">۰</strong><span>لینک</span></div>
+            <div><strong id="stat-domains">۰</strong><span>دامنه‌ی ارجاع‌دهنده</span></div>
+            <div><strong id="stat-nofollow">–</strong><span>نوفالو</span></div>
+        </div>
+        <p id="meta" class="muted small"></p>
+
+        <div class="row">
+            <input type="search" id="filter" placeholder="فیلتر بر اساس دامنه، آدرس یا انکر…">
+            <select id="view" aria-label="نحوه‌ی نمایش">
+                <option value="links">همه‌ی لینک‌ها</option>
+                <option value="domains">بر اساس دامنه</option>
+            </select>
+        </div>
+
+        <ol id="list" class="list"></ol>
+
+        <div class="row end">
+            <button type="button" id="export">خروجی CSV</button>
+        </div>
+    </section>
+
+    <footer>
+        <span class="muted">ابزارهای رایگان:</span>
+        <a id="tool-google" target="_blank" rel="noopener noreferrer">جستجوی اشاره‌ها در گوگل</a>
+        <a href="https://search.google.com/search-console/links" target="_blank" rel="noopener noreferrer">Search Console</a>
+        <a id="tool-bing" target="_blank" rel="noopener noreferrer">Bing Webmaster</a>
+    </footer>
+
+    <script type="module" src="src/popup.js"></script>
+</body>
+</html>

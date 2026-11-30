@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>تنظیمات بک‌لینک‌یاب</title>
+    <link rel="stylesheet" href="src/style.css">
+    <link rel="stylesheet" href="src/options.css">
+</head>
+<body>
+    <main>
+        <h1>تنظیمات بک‌لینک‌یاب</h1>
+
+        <section class="card">
+            <h2>سایت‌های ثبت‌شده</h2>
+            <p class="muted">آدرس سایت‌هایی را که می‌خواهید بک‌لینک‌هایشان را ببینید اضافه کنید. برای Bing، آدرس را دقیقاً مثل آدرسی که در Bing Webmaster تأیید کرده‌اید بنویسید (با https و www یا بدون آن).</p>
+            <form id="site-form" class="row">
+                <input type="text" id="site-input" class="ltr" placeholder="https://example.com" autocomplete="off" required>
+                <button type="submit" class="primary">افزودن</button>
+            </form>
+            <p id="site-error" class="notice error hidden" role="alert"></p>
+            <ul id="sites" class="sites"></ul>
+        </section>
+
+        <section class="card">
+            <h2>منابع داده و کلیدهای API</h2>
+            <p class="muted">کلیدها فقط روی همین رایانه (chrome.storage.local) ذخیره می‌شوند و جز به سرویس مربوطه به جایی فرستاده نمی‌شوند.</p>
+
+            <fieldset>
+                <legend>Bing Webmaster Tools <span class="badge">رایگان</span></legend>
+                <p class="muted">در <a href="https://www.bing.com/webmasters/" target="_blank" rel="noopener noreferrer">Bing Webmaster</a> سایت را تأیید کنید، سپس از Settings ← API Access یک API Key بسازید. (اگر سایت در Google Search Console تأیید شده، می‌توانید با یک کلیک آن را به Bing وارد کنید.)</p>
+                <label class="field">
+                    <span>API Key</span>
+                    <input type="password" id="key-bing" class="ltr" autocomplete="off">
+                </label>
+            </fieldset>
+
+            <fieldset>
+                <legend>Moz Links API <span class="badge">سهمیه‌ی رایگان محدود</span></legend>
+                <p class="muted">از <a href="https://moz.com/products/api" target="_blank" rel="noopener noreferrer">moz.com/products/api</a> مقدار Access ID و Secret Key را بگیرید. ستون DA اعتبار دامنه‌ی لینک‌دهنده است.</p>
+                <div class="grid2">
+                    <label class="field">
+                        <span>Access ID</span>
+                        <input type="text" id="key-moz-id" class="ltr" autocomplete="off">
+                    </label>
+                    <label class="field">
+                        <span>Secret Key</span>
+                        <input type="password" id="key-moz-secret" class="ltr" autocomplete="off">
+                    </label>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend>Ahrefs API v3 <span class="badge">پولی</span></legend>
+                <p class="muted">توکن را از <a href="https://app.ahrefs.com/account/api-keys" target="_blank" rel="noopener noreferrer">Ahrefs ← API keys</a> بسازید. هر ردیف نتیجه واحد API مصرف می‌کند. ستون DR رتبه‌ی دامنه‌ی لینک‌دهنده است.</p>
+                <label class="field">
+                    <span>API Token</span>
+                    <input type="password" id="key-ahrefs" class="ltr" autocomplete="off">
+                </label>
+            </fieldset>
+
+            <label class="check">
+                <input type="checkbox" id="show-keys">
+                <span>نمایش کلیدها</span>
+            </label>
+        </section>
+
+        <section class="card">
+            <h2>گزینه‌ها</h2>
+            <div class="grid2">
+                <label class="field">
+                    <span>منبع پیش‌فرض</span>
+                    <select id="provider"></select>
+                </label>
+                <label class="field">
+                    <span>حداکثر تعداد لینک در هر بار دریافت</span>
+                    <input type="number" id="max-results" min="10" max="1000" step="10" class="ltr">
+                </label>
+                <label class="field">
+                    <span>مدت نگه‌داری نتایج (ساعت)</span>
+                    <input type="number" id="cache-hours" min="0" max="720" class="ltr">
+                </label>
+            </div>
+        </section>
+
+        <div class="actions">
+            <button type="button" class="primary" id="save">ذخیره‌ی تنظیمات</button>
+            <button type="button" id="clear-cache">پاک کردن نتایج ذخیره‌شده</button>
+            <span id="status" role="status"></span>
+        </div>
+    </main>
+
+    <script type="module" src="src/options.js"></script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+body {
+    width: 460px;
+    min-height: 220px;
+    max-height: 600px;
+}
+
+.bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+}
+.bar h1 { margin: 0; font-size: 15px; }
+
+.controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 12px 14px 4px;
+}
+.controls .row { grid-column: 1 / -1; }
+
+.field { display: grid; gap: 2px; }
+.field > span { font-size: 12px; color: var(--muted); }
+
+.row { display: flex; gap: 8px; align-items: center; }
+.row.end { justify-content: flex-end; }
+.row > input { flex: 1; }
+.row > select { width: auto; }
+.controls .row > .primary { flex: 1; }
+
+#message { margin: 8px 14px; }
+
+#results { padding: 4px 14px 8px; }
+
+.summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 8px 0 4px;
+}
+.summary > div {
+    display: grid;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--surface);
+    text-align: center;
+}
+.summary strong { font-size: 18px; }
+.summary span { font-size: 11px; color: var(--muted); }
+
+.small { font-size: 11px; margin: 2px 0 8px; }
+
+.list {
+    list-style: none;
+    margin: 8px 0;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    max-height: 300px;
+    overflow-y: auto;
+}
+.list > li {
+    display: grid;
+    gap: 2px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+}
+.list > li:last-child { border-bottom: 0; }
+.list .head {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+}
+.list .domain { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.list .head .badge:first-of-type { margin-inline-start: auto; }
+.list .url, .list .target {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+}
+.list .anchor { font-size: 12px; }
+.list .anchor::before { content: "انکر: "; color: var(--muted); }
+.list .url { text-align: right; }
+.list .target { color: var(--muted); }
+.list .target::before { content: "صفحه‌ی مقصد: "; }
+.list .empty { color: var(--muted); text-align: center; padding: 20px; }
+
+footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+}
