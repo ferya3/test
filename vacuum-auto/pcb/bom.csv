@@ -3,18 +3,19 @@ U1,1,ATtiny13A-PU,8-bit MCU DIP-8 (program before inserting),DIP-8 + socket,0.50
 U1-socket,1,DIP-8 IC socket,,DIP-8,0.05
 U2,1,ULN2003A,7-channel Darlington driver with flyback diodes,DIP-16 + socket,0.15
 U2-socket,1,DIP-16 IC socket,,DIP-16,0.05
-K1 K2 K3,3,SRD-05VDC-SL-C (Songle) or JQC-3FF-S-Z 5VDC,Relay 5V coil, contact 10A 250VAC,SANYOU SRD Form C,0.50
+K1 K2 K3,3,TE/Schrack RT314005 or Hongfa HF115F/005-1HS3,"Relay 5V coil, 1 Form A, contact 16A 250VAC (2 pins per contact)",Schrack RT1 16A Form A RM5mm,1.20
 PS1,1,HLK-PM01,AC-DC module 220VAC -> 5VDC 600mA,Hi-Link HLK-PMxx,1.80
 F1,1,5x20mm PCB fuse clips (pair) + fuse T1A 250V slow-blow,Protects the 5V supply only,Clip 5x20 inline 20mm,0.20
 RV1,1,7D471K (or 10D471K),Varistor 470V surge protection,Disc 7mm P5,0.05
-C1,1,100uF 16V,Electrolytic,Radial D6.3 P2.5,0.03
+C1,1,100uF 16V,"Electrolytic, 5 mm diameter, 2 mm pitch",Radial D5 P2,0.03
 C2,1,100nF,Ceramic disc (decoupling),Disc P5,0.01
 R1,1,10k 1/4W,RESET pull-up,Axial P7.62,0.01
 R2,1,330R 1/4W,LED current limit,Axial P7.62,0.01
 R3,1,1k 1/4W,Button line protection,Axial P7.62,0.01
-J1 J2 J3 J4,4,KF301-2P / MKDS 2-pin 5.08mm,Screw terminal: mains in + 3 motors,P5.08,0.08
+J1 J2 J3 J4,4,KF301-2P / MKDS 2-pin 5.08mm (16A),Screw terminal: mains in + 3 motors,P5.08,0.08
 J5,1,KF301-3P / MKDS 3-pin 5.08mm,Screw terminal: panel LED + button,P5.08,0.10
-JP1 JP2,2,Wire link,JP1 must be insulated wire (crosses 3 traces),-,0.00
-SW1,1,Momentary push button (panel),Mounted on vacuum body, wired to J5 BTN-GND,-,0.20
-LED1,1,5mm LED (panel),Mounted on vacuum body, wired to J5 LED(+)-GND(-),-,0.02
-PCB,1,Single-sided FR4 100x98 mm,Copper on bottom only,-,1.00
+JP1 JP2,2,Wire link,JP1 (36 mm) must be insulated wire,-,0.00
+SW1,1,Momentary push button (panel),"Mounted on vacuum body, wired to J5 BTN-GND",-,0.20
+LED1,1,5mm LED (panel),"Mounted on vacuum body, wired to J5 LED(+)-GND(-)",-,0.02
+-,-,1.5 mm2 bare copper wire,Solder over the 6 relay contact traces (9 A per motor),-,-
+PCB,1,Single-sided FR4 97x63 mm,Copper on bottom only,-,0.70

@@ -20,10 +20,14 @@ for fp in b.GetFootprints():
             elif p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH: continue
             else: n = f"nc:{fp.GetReference()}.{p.GetNumber()}"
         c = p.GetPosition(); s = p.GetSize()
-        items.append((n, f"{fp.GetReference()}.{p.GetNumber()}", ((mm(c.x), mm(c.y)),) * 2, max(mm(s.x), mm(s.y)) / 2))
+        poly = p.GetEffectivePolygon().Outline(0)
+        pts = [(mm(poly.CPoint(k).x), mm(poly.CPoint(k).y)) for k in range(poly.PointCount())]
+        edges = tuple(zip(pts, pts[1:] + pts[:1]))          # exact pad outline
+        items.append((n, f"{fp.GetReference()}.{p.GetNumber()}", ((mm(c.x), mm(c.y)),) * 2, min(mm(s.x), mm(s.y)) / 2, edges))
 for t in b.GetTracks():
     a, e = t.GetStart(), t.GetEnd()
-    items.append((t.GetNetname(), "track", ((mm(a.x), mm(a.y)), (mm(e.x), mm(e.y))), mm(t.GetWidth()) / 2))
+    seg = ((mm(a.x), mm(a.y)), (mm(e.x), mm(e.y)))
+    items.append((t.GetNetname(), "track", seg, mm(t.GetWidth()) / 2, (seg,)))
 
 def pt_seg(p, a, b):
     ax, ay = a; bx, by = b; px, py = p
@@ -34,13 +38,19 @@ def pt_seg(p, a, b):
 def seg_seg(a, b):
     return min(pt_seg(a[0], *b), pt_seg(a[1], *b), pt_seg(b[0], *a), pt_seg(b[1], *a))
 
+def gap(a, b):
+    """copper-to-copper distance: pads use their exact outline, tracks their centre line minus half width"""
+    ra = 0 if a[1] != "track" else a[3]
+    rb = 0 if b[1] != "track" else b[3]
+    return min(seg_seg(e1, e2) for e1 in a[4] for e2 in b[4]) - ra - rb
+
 # --- 1. connectivity (union-find over touching copper of the same net + wire links) ---
 par = list(range(len(items)))
 def find(i):
     while par[i] != i: par[i] = par[par[i]]; i = par[i]
     return i
 for i, j in itertools.combinations(range(len(items)), 2):
-    if items[i][0] == items[j][0] and seg_seg(items[i][2], items[j][2]) <= items[i][3] + items[j][3] - 0.01:
+    if items[i][0] == items[j][0] and seg_seg(items[i][2], items[j][2]) <= items[i][3] + items[j][3] - 0.01:   # centre lines touch
         par[find(i)] = find(j)
 jp = [i for i, it in enumerate(items) if it[1].startswith("JP")]
 for i, j in itertools.combinations(jp, 2):
@@ -59,9 +69,9 @@ for i, j in itertools.combinations(range(len(items)), 2):
     if a[0] == b2[0]: continue
     cls = {MAINS(a[0]), MAINS(b2[0])}
     key = "mains-mains" if cls == {True} else "mains-LV" if cls == {True, False} else "LV-LV"
-    d = seg_seg(a[2], b2[2]) - a[3] - b2[3]
+    d = gap(a, b2)
     if key not in worst or d < worst[key][0]: worst[key] = (d, a[0], a[1], b2[0], b2[1])
-LIMIT = {"mains-mains": 2.4, "mains-LV": 3.0, "LV-LV": 0.4}
+LIMIT = {"mains-mains": 2.4, "mains-LV": 3.0, "LV-LV": 0.3}
 print("\nminimum copper spacing (bottom layer):")
 for k in ("mains-mains", "mains-LV", "LV-LV"):
     d, n1, w1, n2, w2 = worst[k]

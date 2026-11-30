@@ -38,7 +38,7 @@ const P = (x, y, h = 0) => new THREE.Vector3(bb.min.x + x, top + h, bb.min.z + y
 
 const tl = new THREE.TextureLoader();
 const overlay = async (url, y, flip) => { const t = await tl.loadAsync(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(100.076, 98.095),
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(bb.max.x - bb.min.x + 0.076, bb.max.z - bb.min.z + 0.095),
     new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.5, metalness: flip ? 0.35 : 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   m.rotation.x = flip ? Math.PI / 2 : -Math.PI / 2; if (flip) m.scale.y = -1;
   m.position.set(cx, y, cz); m.receiveShadow = true; scene.add(m); };
@@ -48,21 +48,39 @@ await overlay('/tex_bottom.png', bot - 0.02, true);
 // --- parts without a KiCad 3D model: 5x20 fuse in clips, and the two wire links ---
 const metal = new THREE.MeshStandardMaterial({ color: 0xd9d9d9, metalness: 1, roughness: 0.25 });
 const add = (g, m, p) => { const o = new THREE.Mesh(g, m); o.position.copy(p); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
-for (const x of [13.5, 28.5]) {
-  add(new THREE.BoxGeometry(6.4, 4.5, 0.4), metal, P(x, 17 - 2.6, 2.6));
-  add(new THREE.BoxGeometry(6.4, 4.5, 0.4), metal, P(x, 17 + 2.6, 2.6));
-  add(new THREE.BoxGeometry(6.4, 0.4, 5.6), metal, P(x, 17, 0.2));
+// fuse clips + glass fuse (F1 clip pairs at x 6/11 and 21/26, y 58.5)
+const FY = 58.5;
+for (const x of [8.5, 23.5]) {
+  add(new THREE.BoxGeometry(6.4, 4.5, 0.4), metal, P(x, FY - 2.6, 2.6));
+  add(new THREE.BoxGeometry(6.4, 4.5, 0.4), metal, P(x, FY + 2.6, 2.6));
+  add(new THREE.BoxGeometry(6.4, 0.4, 5.6), metal, P(x, FY, 0.2));
 }
 const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 0.9, roughness: 0.05, thickness: 0.5, transparent: true, opacity: 0.55 });
-const fuse = add(new THREE.CylinderGeometry(2.5, 2.5, 13.8, 32), glass, P(21, 17, 4.3)); fuse.rotation.z = Math.PI / 2;
-for (const x of [11.6, 30.4]) { const c = add(new THREE.CylinderGeometry(2.55, 2.55, 3.1, 32), metal, P(x - 0.9, 17, 4.3)); c.rotation.z = Math.PI / 2; }
-const wireEl = add(new THREE.CylinderGeometry(0.15, 0.15, 13.8, 8), new THREE.MeshStandardMaterial({ color: 0x555555 }), P(21, 17, 4.3)); wireEl.rotation.z = Math.PI / 2;
+const fuse = add(new THREE.CylinderGeometry(2.5, 2.5, 13.8, 32), glass, P(16, FY, 4.3)); fuse.rotation.z = Math.PI / 2;
+for (const x of [7.55, 24.45]) { const c = add(new THREE.CylinderGeometry(2.55, 2.55, 3.1, 32), metal, P(x, FY, 4.3)); c.rotation.z = Math.PI / 2; }
+const wireEl = add(new THREE.CylinderGeometry(0.15, 0.15, 13.8, 8), new THREE.MeshStandardMaterial({ color: 0x555555 }), P(16, FY, 4.3)); wireEl.rotation.z = Math.PI / 2;
 const link = (x1, y1, x2, y2, h, mat, rad) => {
   const pts = [P(x1, y1, -0.5), P(x1, y1, h), P(x2, y2, h), P(x2, y2, -0.5)];
   const curve = new THREE.CurvePath(); for (let i = 0; i < 3; i++) curve.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
   const o = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, rad, 12, false), mat); o.castShadow = true; scene.add(o); };
-link(44.5, 44, 67.36, 44, 1.6, new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.5 }), 0.7);   // JP1 insulated
-link(80.05, 41.5, 64.81, 41.5, 0.6, metal, 0.35);                                                            // JP2 bare
+link(24, 27.8, 60.2, 27.8, 1.6, new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.5 }), 0.7);   // JP1 insulated
+link(82.4, 27.8, 90.02, 27.8, 0.6, metal, 0.35);                                                             // JP2 bare
+
+// 16 A relays (TE/Schrack RT1 or Hongfa HF115F: 29 x 12.7 x 15.7 mm) and C1 (5 x 11 mm): no model in the package we had
+const labelTex = (() => { const c = document.createElement('canvas'); c.width = 1160; c.height = 508; const g = c.getContext('2d');
+  g.fillStyle = '#20262e'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#e8e8e8'; g.textAlign = 'center';
+  g.font = 'bold 120px sans-serif'; g.fillText('RT1  16A', 580, 190);
+  g.font = '70px sans-serif'; g.fillText('250VAC   5VDC', 580, 310); g.fillText('1 Form A', 580, 410);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })();
+const relaySide = new THREE.MeshStandardMaterial({ color: 0x20262e, roughness: 0.55 });
+const relayTop = new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.55 });
+for (const X of [29, 60.2, 91.4]) {
+  const m = add(new THREE.BoxGeometry(29, 15.7, 12.7), [relaySide, relaySide, relayTop, relaySide, relaySide, relaySide], P(X - 12.15, 17.85, 15.7 / 2));
+  // label reads from the front (bottom) edge of the board
+}
+const capSleeve = new THREE.MeshStandardMaterial({ color: 0x1f4fa8, roughness: 0.35, metalness: 0.1 });
+const capTop = new THREE.MeshStandardMaterial({ color: 0xbfc5cc, roughness: 0.3, metalness: 0.8 });
+add(new THREE.CylinderGeometry(2.5, 2.5, 11, 40), [capSleeve, capTop, capTop], P(86, 38.5, 5.5));
 
 // soft shadow catcher
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.ShadowMaterial({ opacity: 0.18 }));
@@ -71,10 +89,10 @@ if (view !== 'bottom') scene.add(ground);
 
 const cam = new THREE.PerspectiveCamera(view === 'iso' ? 32 : 20, W / H, 1, 2000);
 const c = new THREE.Vector3(cx, top, cz);
-if (view === 'iso') cam.position.set(cx - 95, top + 135, cz + 150);
-if (view === 'top') cam.position.set(cx, top + 330, cz + 0.01);
+if (view === 'iso') cam.position.set(cx - 80, top + 105, cz + 120);
+if (view === 'top') cam.position.set(cx, top + 300, cz + 0.01);
 if (view === 'side') cam.position.set(cx + 10, top + 55, cz + 185);
-if (view === 'bottom') { cam.position.set(cx, bot - 330, cz + 0.01); cam.up.set(0, 0, -1); }
+if (view === 'bottom') { cam.position.set(cx, bot - 300, cz + 0.01); cam.up.set(0, 0, -1); }
 cam.lookAt(view === 'iso' ? c.clone().add(new THREE.Vector3(0, 0, 4)) : c);
 if (view === 'bottom') { const l = new THREE.DirectionalLight(0xffffff, 1.4); l.position.set(40, -150, 60); scene.add(l); }
 r.render(scene, cam);
