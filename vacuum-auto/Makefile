@@ -16,10 +16,10 @@ size: vacuum.elf
 
 # فیوزها همان پیش‌فرض کارخانه‌اند (9.6MHz/8)، فقط اگر قبلاً عوضشان کرده‌اید:
 fuses:
-	avrdude -c $(PROG) -p t13 -U lfuse:w:0x6A:m -U hfuse:w:0xFF:m
+	avrdude -c $(PROG) -p t13 -B 10 -U lfuse:w:0x6A:m -U hfuse:w:0xFF:m
 
 flash: vacuum.hex
-	avrdude -c $(PROG) -p t13 -U flash:w:vacuum.hex:i
+	avrdude -c $(PROG) -p t13 -B 10 -U flash:w:vacuum.hex:i
 
 test:
 	gcc -Wall -Wextra -std=c99 -o test/sim test/sim.c && ./test/sim
