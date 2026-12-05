@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">نشانگر حرکت</string>
+    <string name="app_title">نشانگر حرکت خودرو</string>
+    <string name="intro">وقتی داخل ماشین به گوشی نگاه می‌کنید، چشم صفحه‌ای ثابت می‌بیند ولی بدن حرکت را حس می‌کند؛ همین ناهماهنگی باعث سرگیجه و حالت تهوع می‌شود. این برنامه نقطه‌هایی را کنار صفحه نشان می‌دهد که با گاز دادن، ترمز و پیچیدن ماشین جابه‌جا می‌شوند تا چشم هم حرکت را ببیند.</string>
+    <string name="preview_hint">گوشی را تکان دهید یا جلو و عقب ببرید تا حرکت نقطه‌ها را ببینید</string>
+
+    <string name="section_mode">حالت نمایش</string>
+    <string name="mode_off">خاموش</string>
+    <string name="mode_on">همیشه روشن</string>
+    <string name="mode_auto">خودکار (فقط وقتی داخل خودرو هستید)</string>
+
+    <string name="section_permissions">دسترسی‌ها</string>
+    <string name="perm_overlay">نمایش روی برنامه‌های دیگر (لازم)</string>
+    <string name="perm_activity">تشخیص فعالیت بدنی (برای حالت خودکار)</string>
+    <string name="perm_notifications">اعلان‌ها</string>
+    <string name="perm_battery">بدون محدودیت باتری (پیشنهادی)</string>
+    <string name="grant">اجازه دادن</string>
+
+    <string name="section_appearance">ظاهر</string>
+    <string name="dot_size">اندازهٔ نقطه‌ها</string>
+    <string name="dot_density">تعداد نقطه‌ها</string>
+    <string name="sensitivity">حساسیت به حرکت</string>
+    <string name="dot_color">رنگ نقطه‌ها</string>
+    <string name="color_auto">خودکار</string>
+    <string name="color_dark">تیره</string>
+    <string name="color_light">روشن</string>
+    <string name="dynamic">نقطه‌ها در حالت سکون کوچک‌تر شوند</string>
+    <string name="tile_hint">برای روشن و خاموش کردن سریع، کاشی «نشانگر حرکت» را به تنظیمات سریع (پنل بالای صفحه) اضافه کنید.</string>
+
+    <string name="status_off">خاموش است.</string>
+    <string name="status_need_overlay">برای نمایش نقطه‌ها، دسترسی «نمایش روی برنامه‌های دیگر» را بدهید.</string>
+    <string name="status_on">نقطه‌ها روی همهٔ برنامه‌ها نمایش داده می‌شوند.</string>
+    <string name="status_auto_waiting">منتظر تشخیص حرکت خودرو…</string>
+    <string name="status_auto_active">داخل خودرو هستید؛ نقطه‌ها فعال‌اند.</string>
+    <string name="status_auto_no_play">حالت خودکار به سرویس‌های Google Play نیاز دارد. از حالت «همیشه روشن» استفاده کنید.</string>
+    <string name="status_auto_need_perm">برای حالت خودکار، دسترسی «تشخیص فعالیت بدنی» را بدهید.</string>
+
+    <string name="notif_channel">نمایش نقطه‌های حرکت</string>
+    <string name="notif_title_on">نقطه‌های حرکت روشن است</string>
+    <string name="notif_title_vehicle">حرکت خودرو تشخیص داده شد</string>
+    <string name="notif_text">نقطه‌ها همراه با حرکت خودرو جابه‌جا می‌شوند.</string>
+    <string name="action_turn_off">خاموش کن</string>
+    <string name="action_hide_trip">برای این سفر پنهان کن</string>
+
+    <string name="tile_label">نشانگر حرکت</string>
+    <string name="tile_on">روشن</string>
+    <string name="tile_off">خاموش</string>
+    <string name="tile_auto">خودکار</string>
+</resources>

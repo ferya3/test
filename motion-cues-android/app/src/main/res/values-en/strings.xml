@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Motion Cues</string>
+    <string name="app_title">Vehicle Motion Cues</string>
+    <string name="intro">Looking at a phone in a moving car, your eyes see a still screen while your body feels motion; that mismatch causes motion sickness. This app shows dots along the edges of the screen that move as the car speeds up, brakes and turns, so your eyes see the motion too.</string>
+    <string name="preview_hint">Shake or move the phone back and forth to see the dots react</string>
+
+    <string name="section_mode">Show dots</string>
+    <string name="mode_off">Off</string>
+    <string name="mode_on">Always on</string>
+    <string name="mode_auto">Automatic (only in a vehicle)</string>
+
+    <string name="section_permissions">Permissions</string>
+    <string name="perm_overlay">Display over other apps (required)</string>
+    <string name="perm_activity">Physical activity (for automatic mode)</string>
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_battery">Unrestricted battery (recommended)</string>
+    <string name="grant">Allow</string>
+
+    <string name="section_appearance">Appearance</string>
+    <string name="dot_size">Dot size</string>
+    <string name="dot_density">Number of dots</string>
+    <string name="sensitivity">Motion sensitivity</string>
+    <string name="dot_color">Dot colour</string>
+    <string name="color_auto">Automatic</string>
+    <string name="color_dark">Dark</string>
+    <string name="color_light">Light</string>
+    <string name="dynamic">Shrink dots when there is no motion</string>
+    <string name="tile_hint">Add the “Motion Cues” tile to Quick Settings to turn the dots on and off quickly.</string>
+
+    <string name="status_off">Off.</string>
+    <string name="status_need_overlay">Allow “Display over other apps” so the dots can be shown.</string>
+    <string name="status_on">Dots are shown over all apps.</string>
+    <string name="status_auto_waiting">Waiting for vehicle motion…</string>
+    <string name="status_auto_active">In a vehicle: dots are on.</string>
+    <string name="status_auto_no_play">Automatic mode needs Google Play services. Use “Always on” instead.</string>
+    <string name="status_auto_need_perm">Allow “Physical activity” for automatic mode.</string>
+
+    <string name="notif_channel">Motion cue dots</string>
+    <string name="notif_title_on">Motion cues are on</string>
+    <string name="notif_title_vehicle">Vehicle motion detected</string>
+    <string name="notif_text">The dots move with the vehicle.</string>
+    <string name="action_turn_off">Turn off</string>
+    <string name="action_hide_trip">Hide for this trip</string>
+
+    <string name="tile_label">Motion Cues</string>
+    <string name="tile_on">On</string>
+    <string name="tile_off">Off</string>
+    <string name="tile_auto">Automatic</string>
+</resources>

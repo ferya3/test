@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/app_title"
+            android:textAppearance="@android:style/TextAppearance.Material.Headline" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:lineSpacingMultiplier="1.2"
+            android:text="@string/intro"
+            android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="200dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/preview_bg"
+            android:clipToOutline="true">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:paddingHorizontal="72dp"
+                android:text="@string/preview_hint"
+                android:textAppearance="@android:style/TextAppearance.Material.Body1" />
+
+            <app.motioncues.MotionCueView
+                android:id="@+id/preview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/card_bg"
+            android:padding="14dp"
+            android:textAppearance="@android:style/TextAppearance.Material.Subhead"
+            android:textStyle="bold" />
+
+        <TextView style="@style/Section" android:text="@string/section_mode" />
+
+        <RadioGroup
+            android:id="@+id/mode_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/card_bg"
+            android:padding="8dp">
+
+            <RadioButton android:id="@+id/mode_off" style="@style/Choice" android:text="@string/mode_off" />
+            <RadioButton android:id="@+id/mode_on" style="@style/Choice" android:text="@string/mode_on" />
+            <RadioButton android:id="@+id/mode_auto" style="@style/Choice" android:text="@string/mode_auto" />
+        </RadioGroup>
+
+        <TextView style="@style/Section" android:text="@string/section_permissions" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="8dp">
+
+            <LinearLayout style="@style/PermRow">
+                <TextView style="@style/PermLabel" android:text="@string/perm_overlay" />
+                <TextView android:id="@+id/overlay_check" style="@style/PermCheck" />
+                <Button android:id="@+id/overlay_button" style="@style/PermButton" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/PermRow">
+                <TextView style="@style/PermLabel" android:text="@string/perm_activity" />
+                <TextView android:id="@+id/activity_check" style="@style/PermCheck" />
+                <Button android:id="@+id/activity_button" style="@style/PermButton" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/PermRow">
+                <TextView style="@style/PermLabel" android:text="@string/perm_notifications" />
+                <TextView android:id="@+id/notif_check" style="@style/PermCheck" />
+                <Button android:id="@+id/notif_button" style="@style/PermButton" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/PermRow">
+                <TextView style="@style/PermLabel" android:text="@string/perm_battery" />
+                <TextView android:id="@+id/battery_check" style="@style/PermCheck" />
+                <Button android:id="@+id/battery_button" style="@style/PermButton" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView style="@style/Section" android:text="@string/section_appearance" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/card_bg"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView style="@style/FieldLabel" android:text="@string/dot_size" />
+            <SeekBar
+                android:id="@+id/size_bar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="4" />
+
+            <TextView style="@style/FieldLabel" android:text="@string/dot_density" />
+            <SeekBar
+                android:id="@+id/density_bar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="2" />
+
+            <TextView style="@style/FieldLabel" android:text="@string/sensitivity" />
+            <SeekBar
+                android:id="@+id/sensitivity_bar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="4" />
+
+            <TextView style="@style/FieldLabel" android:text="@string/dot_color" />
+
+            <RadioGroup
+                android:id="@+id/color_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <RadioButton android:id="@+id/color_auto" style="@style/ChoiceInline" android:text="@string/color_auto" />
+                <RadioButton android:id="@+id/color_dark" style="@style/ChoiceInline" android:text="@string/color_dark" />
+                <RadioButton android:id="@+id/color_light" style="@style/ChoiceInline" android:text="@string/color_light" />
+            </RadioGroup>
+
+            <Switch
+                android:id="@+id/dynamic_switch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:minHeight="48dp"
+                android:text="@string/dynamic" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:lineSpacingMultiplier="1.2"
+            android:text="@string/tile_hint"
+            android:textAppearance="@android:style/TextAppearance.Material.Caption" />
+    </LinearLayout>
+</ScrollView>
