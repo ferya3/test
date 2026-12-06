@@ -131,6 +131,84 @@ object MediaParser {
         .replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
         .replace("&lt;", "<").replace("&gt;", ">")
 
+    // --- any JSON Instagram's own web page receives or embeds ----------------------------------------
+
+    /**
+     * Finds the post in a JSON document of unknown shape: a GraphQL answer, an API answer, or the
+     * Relay data a page embeds, however deeply nested. Accepts the `for (;;);` guard and
+     * newline-separated streams. Objects naming another shortcode (related posts) are skipped.
+     */
+    fun fromAnyJson(text: String, shortcode: String): Post? {
+        for (doc in jsonDocuments(text)) findPost(doc, shortcode, 0)?.let { return it }
+        return null
+    }
+
+    /** The post page's server-rendered `<script type="application/json">` blocks, searched in turn. */
+    fun fromPageHtml(html: String, shortcode: String): Post? {
+        for (m in SCRIPT_JSON_RE.findAll(html)) {
+            val body = m.groupValues[1]
+            if (MEDIA_HINTS.none { body.contains(it) }) continue
+            fromAnyJson(body, shortcode)?.let { return it }
+        }
+        return null
+    }
+
+    /** The anti-CSRF token the logged-out web app sends with its GraphQL queries. */
+    fun lsdToken(html: String): String? =
+        LSD_RES.firstNotNullOfOrNull { it.find(html)?.groupValues?.get(1) }
+
+    /** Words found only in JSON that carries media; the web bridge filters on the same list. */
+    val MEDIA_HINTS = listOf("shortcode_media", "video_versions", "image_versions2", "display_resources")
+
+    private val SCRIPT_JSON_RE = Regex("""<script type="application/json"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+    private val LSD_RES = listOf(
+        Regex(""""LSD",\[],\{"token":"([^"]+)""""),
+        Regex(""""lsd":"([^"]+)""""),
+        Regex("""name="lsd" value="([^"]+)""""),
+    )
+
+    /** The text as one document, then line by line: org.json stops after the first object of a stream. */
+    private fun jsonDocuments(text: String): Sequence<Any> {
+        val t = text.trim().removePrefix("for (;;);").trim()
+        val whole = sequenceOf(t).mapNotNull(::parseJson)
+        if (!t.contains('\n')) return whole
+        return whole + t.lineSequence().drop(1).mapNotNull { parseJson(it.trim()) }
+    }
+
+    private fun parseJson(s: String): Any? = try {
+        when {
+            s.startsWith("{") -> JSONObject(s)
+            s.startsWith("[") -> JSONArray(s)
+            else -> null
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun findPost(node: Any?, code: String, depth: Int): Post? {
+        if (depth > 60) return null
+        when (node) {
+            is JSONObject -> {
+                for (key in listOf("xdt_shortcode_media", "shortcode_media")) {
+                    val media = node.optJSONObject(key) ?: continue
+                    if (sameCode(media, code)) fromGraphql(media, code)?.let { return it }
+                }
+                node.optJSONArray("items")?.objects()?.forEach { item ->
+                    if (item.has("media_type") && sameCode(item, code)) fromApiItem(item, code)?.let { return it }
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) findPost(node.opt(keys.next()), code, depth + 1)?.let { return it }
+            }
+            is JSONArray -> for (i in 0 until node.length()) findPost(node.opt(i), code, depth + 1)?.let { return it }
+        }
+        return null
+    }
+
+    private fun sameCode(o: JSONObject, code: String): Boolean {
+        val own = o.str("shortcode") ?: o.str("code") ?: return true
+        return own == code
+    }
+
     // --- helpers -----------------------------------------------------------------------------------
 
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }

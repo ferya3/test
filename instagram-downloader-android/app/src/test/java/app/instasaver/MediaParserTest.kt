@@ -99,4 +99,43 @@ class MediaParserTest {
     @Test fun `embed page with nothing usable`() {
         assertNull(MediaParser.fromEmbedHtml("<html>login</html>", "N"))
     }
+
+    @Test fun `any json - relay data nested deep, with a related post skipped`() {
+        val related = """{"code":"OTHER","media_type":1,"image_versions2":{"candidates":[{"url":"https://cdn/other.jpg","width":1,"height":1}]}}"""
+        val mine = """{"code":"MINE","media_type":2,"user":{"username":"gina"},
+            "video_versions":[{"url":"https://cdn/mine.mp4","width":720,"height":1280}]}"""
+        val json = """{"require":[["ScheduledServerJS","handle",null,[{"__bbox":{"require":[["RelayPrefetchedStreamCache","next",[],
+            ["adp_x",{"__bbox":{"result":{"data":{"xdt_api__v1__media__shortcode__web_info":{"items":[$related,$mine]}}}}}]]]}}]]]}"""
+        val post = MediaParser.fromAnyJson(json, "MINE")!!
+        assertEquals("gina", post.owner)
+        assertEquals(listOf(MediaItem("https://cdn/mine.mp4", true)), post.items)
+    }
+
+    @Test fun `any json - guarded graphql answer`() {
+        val body = """for (;;);{"data":{"xdt_shortcode_media":{"shortcode":"G1","is_video":false,"display_url":"https://cdn/g.jpg"}},"status":"ok"}"""
+        assertEquals(listOf(MediaItem("https://cdn/g.jpg", false)), MediaParser.fromAnyJson(body, "G1")!!.items)
+    }
+
+    @Test fun `any json - streamed lines, media in the second`() {
+        val body = """{"label":"first"}
+            |{"data":{"xdt_shortcode_media":{"shortcode":"L2","is_video":true,"video_url":"https://cdn/l.mp4"}}}""".trimMargin()
+        assertEquals(listOf(MediaItem("https://cdn/l.mp4", true)), MediaParser.fromAnyJson(body, "L2")!!.items)
+    }
+
+    @Test fun `any json - withheld post gives nothing`() {
+        assertNull(MediaParser.fromAnyJson("""{"data":{"xdt_shortcode_media":null},"status":"ok"}""", "X"))
+        assertNull(MediaParser.fromAnyJson("<!DOCTYPE html><html>login</html>", "X"))
+    }
+
+    @Test fun `page html - json script blocks and the lsd token`() {
+        val html = """<html><head>
+            <script type="application/json" data-sjs>{"require":[["CurrentUserInitialData",[],{}]]}</script>
+            <script>requireLazy(["LSD"],function(){});["LSD",[],{"token":"AVq-tok_123"},323]</script>
+            <script type="application/json" data-content-len="99" data-sjs>{"a":[{"xdt_shortcode_media":{"shortcode":"PG","is_video":false,
+              "display_resources":[{"src":"https://cdn/pg1080.jpg","config_width":1080}]}}]}</script>
+            </head></html>"""
+        assertEquals(listOf(MediaItem("https://cdn/pg1080.jpg", false)), MediaParser.fromPageHtml(html, "PG")!!.items)
+        assertEquals("AVq-tok_123", MediaParser.lsdToken(html))
+        assertNull(MediaParser.lsdToken("<html></html>"))
+    }
 }

@@ -2,18 +2,17 @@ package app.instasaver
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
 /** Why a link could not be turned into downloads; the activity words each one for the user. */
-enum class Failure { BAD_LINK, STORY, NOT_FOUND, LOGIN_REQUIRED, RATE_LIMITED, NETWORK, UNKNOWN }
+enum class Failure { BAD_LINK, STORY, NOT_FOUND, PRIVATE, RATE_LIMITED, NETWORK, UNKNOWN }
 
 class InstagramException(val failure: Failure) : Exception(failure.name)
 
-/** Cookies shared with the login WebView, so one sign-in serves both. */
+/** Cookies shared with the hidden WebView, so both look like one visitor to Instagram. */
 interface CookieStore {
     fun header(url: String): String?
     fun store(url: String, setCookie: String)
@@ -24,6 +23,10 @@ interface CookieStore {
             ?.takeIf { it.isNotEmpty() }
 }
 
+/**
+ * Reads a public post without an Instagram account, over plain HTTP. When every route here fails,
+ * [WebExtractor] still has the post page itself to try.
+ */
 class InstagramClient(
     private val cookies: CookieStore,
     private val userAgent: String,
@@ -39,25 +42,36 @@ class InstagramClient(
         var reachedServer = false
     }
 
-    fun isLoggedIn() = cookies.value(WEB, "sessionid") != null
-
-    suspend fun fetchPost(input: String): Post = withContext(Dispatchers.IO) {
+    /** The post's shortcode from pasted or shared text, following `/share/` redirects. */
+    suspend fun shortcode(input: String): String = withContext(Dispatchers.IO) {
         var url = LinkParser.findUrl(input) ?: throw InstagramException(Failure.BAD_LINK)
-        val trouble = Trouble()
-
         if (LinkParser.isShareLink(url)) {
             url = try {
-                get(url, emptyMap()).finalUrl
+                get(url, pageHeaders()).finalUrl
             } catch (e: IOException) {
                 throw InstagramException(Failure.NETWORK)
             }
         }
         if (LinkParser.isStory(url)) throw InstagramException(Failure.STORY)
-        val code = LinkParser.shortcode(url) ?: throw InstagramException(Failure.BAD_LINK)
-        val pk = LinkParser.mediaPk(code)
+        LinkParser.shortcode(url) ?: throw InstagramException(Failure.BAD_LINK)
+    }
 
-        if (isLoggedIn()) attempt(trouble) { viaApi(code, pk, trouble) }?.let { return@withContext it }
-        attempt(trouble) { viaGraphql(code, pk, trouble) }?.let { return@withContext it }
+    suspend fun fetchPost(code: String): Post = withContext(Dispatchers.IO) {
+        val trouble = Trouble()
+        var lsd: String? = null
+
+        attempt(trouble) {
+            val r = get("$WEB/p/$code/", pageHeaders())
+            note(r, trouble)
+            if (r.code == 200) {
+                lsd = MediaParser.lsdToken(r.body)
+                MediaParser.fromPageHtml(r.body, code)
+            } else {
+                null
+            }
+        }?.let { return@withContext it }
+        lsd?.let { token -> attempt(trouble) { viaGraphqlPost(code, token, trouble) } }?.let { return@withContext it }
+        attempt(trouble) { viaGraphqlGet(code, trouble) }?.let { return@withContext it }
         attempt(trouble) { viaEmbed(code, trouble) }?.let { return@withContext it }
 
         throw InstagramException(
@@ -65,8 +79,7 @@ class InstagramClient(
                 !trouble.reachedServer && trouble.network -> Failure.NETWORK
                 trouble.rateLimited -> Failure.RATE_LIMITED
                 trouble.notFound -> Failure.NOT_FOUND
-                !isLoggedIn() -> Failure.LOGIN_REQUIRED
-                trouble.loginWall -> Failure.LOGIN_REQUIRED
+                trouble.loginWall -> Failure.PRIVATE
                 else -> Failure.UNKNOWN
             },
         )
@@ -77,59 +90,54 @@ class InstagramClient(
     } catch (e: IOException) {
         trouble.network = true
         null
-    } catch (e: org.json.JSONException) {
-        // Instagram answered with an HTML login page instead of JSON.
+    } catch (e: RuntimeException) {
+        // Usually an HTML login page where JSON was expected.
         trouble.loginWall = true
         null
     }
 
-    // --- the three routes --------------------------------------------------------------------------
+    // --- the routes ---------------------------------------------------------------------------------
 
-    private fun viaApi(code: String, pk: String, trouble: Trouble): Post? {
-        for (host in listOf("https://www.instagram.com", "https://i.instagram.com")) {
-            val r = get("$host/api/v1/media/$pk/info/", apiHeaders(code))
-            note(r, trouble)
-            if (r.code != 200) continue
-            val item = JSONObject(r.body).optJSONArray("items")?.optJSONObject(0) ?: continue
-            MediaParser.fromApiItem(item, code)?.let { return it }
-        }
-        return null
+    /** The same query, with the same form fields, the logged-out web app itself sends. */
+    private fun viaGraphqlPost(code: String, lsd: String, trouble: Trouble): Post? {
+        val variables = """{"shortcode":"$code","fetch_tagged_user_count":null,"hoisted_comment_id":null,"hoisted_reply_id":null}"""
+        val form = listOf(
+            "av" to "0",
+            "__d" to "www",
+            "__user" to "0",
+            "__a" to "1",
+            "__comet_req" to "7",
+            "lsd" to lsd,
+            "jazoest" to "2" + lsd.sumOf { it.code },
+            "fb_api_caller_class" to "RelayModern",
+            "fb_api_req_friendly_name" to FRIENDLY_NAME,
+            "variables" to variables,
+            "server_timestamps" to "true",
+            "doc_id" to DOC_ID,
+        ).joinToString("&") { (k, v) -> "$k=${enc(v)}" }
+        val headers = apiHeaders(code) + mapOf(
+            "X-FB-LSD" to lsd,
+            "X-FB-Friendly-Name" to FRIENDLY_NAME,
+            "Content-Type" to "application/x-www-form-urlencoded",
+        )
+        val r = request("POST", "$WEB/graphql/query", headers, form)
+        note(r, trouble)
+        return if (r.code == 200) answer(r.body, code, trouble) else null
     }
 
-    private fun viaGraphql(code: String, pk: String, trouble: Trouble): Post? {
+    private fun viaGraphqlGet(code: String, trouble: Trouble): Post? {
         if (cookies.value(WEB, "csrftoken") == null) {
-            // Either of these hands out the csrftoken cookie GraphQL wants back as a header.
-            runCatching { get("$WEB/api/v1/web/get_ruling_for_content/?content_type=MEDIA&target_id=$pk", apiHeaders(code)) }
-            if (cookies.value(WEB, "csrftoken") == null) runCatching { get("$WEB/", pageHeaders()) }
+            // Hands out the csrftoken cookie GraphQL wants back as a header.
+            runCatching { get("$WEB/api/v1/web/get_ruling_for_content/?content_type=MEDIA&target_id=${LinkParser.mediaPk(code)}", apiHeaders(code)) }
         }
-        val variables = """{"shortcode":"$code"}"""
-        val headers = apiHeaders(code)
-
-        for (docId in DOC_IDS) {
-            val query = "doc_id=$docId&variables=${enc(variables)}"
-            for (r in listOf(
-                { get("$WEB/graphql/query/?$query", headers) },
-                { post("$WEB/graphql/query", headers, query) },
-            )) {
-                val resp = r()
-                note(resp, trouble)
-                if (resp.code != 200) continue
-                val data = JSONObject(resp.body).optJSONObject("data") ?: continue
-                val media = data.optJSONObject("xdt_shortcode_media") ?: data.optJSONObject("shortcode_media")
-                if (media == null) {
-                    // "ok" with no media: private, deleted, or age-gated, which a login may open.
-                    trouble.loginWall = true
-                    return null
-                }
-                MediaParser.fromGraphql(media, code)?.let { return it }
-            }
-        }
-        // The older query_hash form, still answered on some accounts.
-        val legacy = get("$WEB/graphql/query/?query_hash=$LEGACY_QUERY_HASH&variables=${enc(variables)}", headers)
-        note(legacy, trouble)
-        if (legacy.code == 200) {
-            val media = JSONObject(legacy.body).optJSONObject("data")?.optJSONObject("shortcode_media")
-            if (media != null) return MediaParser.fromGraphql(media, code)
+        val variables = enc("""{"shortcode":"$code"}""")
+        for (url in listOf(
+            "$WEB/graphql/query/?doc_id=$DOC_ID&variables=$variables",
+            "$WEB/graphql/query/?query_hash=$LEGACY_QUERY_HASH&variables=$variables",
+        )) {
+            val r = get(url, apiHeaders(code))
+            note(r, trouble)
+            if (r.code == 200) answer(r.body, code, trouble)?.let { return it }
         }
         return null
     }
@@ -139,6 +147,13 @@ class InstagramClient(
         note(r, trouble)
         if (r.code != 200) return null
         return MediaParser.fromEmbedHtml(r.body, code)
+    }
+
+    /** A 200 answer: the post, or a note that Instagram withheld it ("ok", but no media). */
+    private fun answer(body: String, code: String, trouble: Trouble): Post? {
+        val post = MediaParser.fromAnyJson(body, code)
+        if (post == null && body.contains("\"data\"")) trouble.loginWall = true
+        return post
     }
 
     private fun note(r: Response, trouble: Trouble) {
@@ -166,13 +181,9 @@ class InstagramClient(
 
     private fun pageHeaders() = mapOf(
         "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language" to "en-US,en;q=0.9",
     )
 
     private fun get(url: String, headers: Map<String, String>) = request("GET", url, headers, null)
-
-    private fun post(url: String, headers: Map<String, String>, form: String) =
-        request("POST", url, headers + ("Content-Type" to "application/x-www-form-urlencoded"), form)
 
     private fun request(method: String, url: String, headers: Map<String, String>, body: String?): Response {
         val conn = URL(url).openConnection() as HttpURLConnection
@@ -208,9 +219,11 @@ class InstagramClient(
     companion object {
         const val WEB = "https://www.instagram.com"
         private const val APP_ID = "936619743392459"
+        private const val FRIENDLY_NAME = "PolarisPostActionLoadPostQueryQuery"
 
-        // Instagram rotates this; when it stops answering, the embed page is still tried.
-        private val DOC_IDS = listOf("8845758582119845")
+        // Instagram rotates this; when it stops answering, WebExtractor still works, since the
+        // page it loads always carries the current one.
+        private const val DOC_ID = "8845758582119845"
         private const val LEGACY_QUERY_HASH = "b3055c01b4b222b8a47dc12b090e4e64"
     }
 }

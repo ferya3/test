@@ -7,14 +7,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.webkit.WebSettings
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -28,16 +25,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ui: ActivityMainBinding
     private lateinit var client: InstagramClient
     private lateinit var downloader: Downloader
+    private lateinit var browser: WebExtractor
     private val cookies by lazy { WebkitCookies() }
 
     private var work: Job? = null
     private var pendingLink: String? = null
-
-    private val login = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        showAccount()
-        invalidateOptionsMenu()
-        if (it.resultCode == RESULT_OK && ui.link.text?.isNotBlank() == true) start()
-    }
 
     private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val link = pendingLink
@@ -53,15 +45,14 @@ class MainActivity : AppCompatActivity() {
         val userAgent = WebSettings.getDefaultUserAgent(this)
         client = InstagramClient(cookies, userAgent)
         downloader = Downloader(this, userAgent)
+        browser = WebExtractor(ui.webHost)
 
         ui.paste.setOnClickListener { pasteClipboard() }
         ui.download.setOnClickListener { start() }
-        ui.loginFromError.setOnClickListener { openLogin() }
         ui.link.setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_GO) { start(); true } else false
         }
 
-        showAccount()
         if (savedInstanceState == null) handleShare(intent)
     }
 
@@ -107,10 +98,9 @@ class MainActivity : AppCompatActivity() {
         work = lifecycleScope.launch {
             setBusy(true)
             ui.postCard.visibility = View.GONE
-            ui.loginFromError.visibility = View.GONE
             showStatus(getString(R.string.fetching))
             val post = try {
-                client.fetchPost(link)
+                fetch(link)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -130,6 +120,19 @@ class MainActivity : AppCompatActivity() {
             showPost(post, queued)
             track(queued)
         }
+    }
+
+    /** Plain HTTP first, as it is quick; then the post page itself in the hidden browser. */
+    private suspend fun fetch(link: String): Post {
+        val code = client.shortcode(link)
+        val first = try {
+            return client.fetchPost(code)
+        } catch (e: InstagramException) {
+            e.failure
+        }
+        if (first == Failure.NETWORK) throw InstagramException(first)
+        showStatus(getString(R.string.fetching_browser))
+        return browser.extract(code) ?: throw InstagramException(first)
     }
 
     private fun showPost(post: Post, queued: List<Queued>) {
@@ -193,14 +196,12 @@ class MainActivity : AppCompatActivity() {
             Failure.BAD_LINK -> R.string.err_bad_link
             Failure.STORY -> R.string.err_story
             Failure.NOT_FOUND -> R.string.err_not_found
-            Failure.LOGIN_REQUIRED -> R.string.err_login
+            Failure.PRIVATE -> R.string.err_private
             Failure.RATE_LIMITED -> R.string.err_rate
             Failure.NETWORK -> R.string.err_network
             Failure.UNKNOWN -> R.string.err_unknown
         }
         showError(getString(msg))
-        val offerLogin = !client.isLoggedIn() && f in setOf(Failure.LOGIN_REQUIRED, Failure.UNKNOWN, Failure.RATE_LIMITED, Failure.NOT_FOUND)
-        ui.loginFromError.visibility = if (offerLogin) View.VISIBLE else View.GONE
     }
 
     private fun showStatus(text: String) {
@@ -219,39 +220,5 @@ class MainActivity : AppCompatActivity() {
         ui.busy.visibility = if (busy) View.VISIBLE else View.GONE
         ui.download.isEnabled = !busy
         ui.paste.isEnabled = !busy
-    }
-
-    private fun showAccount() {
-        ui.account.text = getString(if (client.isLoggedIn()) R.string.account_in else R.string.account_out)
-    }
-
-    private fun openLogin() = login.launch(Intent(this, LoginActivity::class.java))
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, MENU_ACCOUNT, 0, if (client.isLoggedIn()) R.string.logout else R.string.login)
-            .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId != MENU_ACCOUNT) return super.onOptionsItemSelected(item)
-        if (!client.isLoggedIn()) {
-            openLogin()
-        } else {
-            AlertDialog.Builder(this)
-                .setMessage(R.string.logout_confirm)
-                .setPositiveButton(R.string.logout) { _, _ ->
-                    cookies.clear {
-                        runOnUiThread { showAccount(); invalidateOptionsMenu() }
-                    }
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-        return true
-    }
-
-    companion object {
-        private const val MENU_ACCOUNT = 1
     }
 }

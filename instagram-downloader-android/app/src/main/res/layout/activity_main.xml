@@ -81,14 +81,6 @@
             android:textAppearance="?attr/textAppearanceBodyLarge"
             android:visibility="gone" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/loginFromError"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/login"
-            android:visibility="gone" />
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/postCard"
@@ -129,18 +121,12 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <TextView
-            android:id="@+id/account"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:gravity="center"
-            android:textAppearance="?attr/textAppearanceBodySmall"
-            android:textColor="?android:attr/textColorSecondary" />
+        <!-- Holds the invisible browser WebExtractor reads posts with; never shown. -->
+        <FrameLayout
+            android:id="@+id/webHost"
+            android:layout_width="1dp"
+            android:layout_height="1dp"
+            android:alpha="0"
+            android:importantForAccessibility="noHideDescendants" />
     </LinearLayout>
 </ScrollView>

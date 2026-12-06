@@ -2,7 +2,7 @@ package app.instasaver
 
 import android.webkit.CookieManager
 
-/** The WebView's own cookie jar: the session made in [LoginActivity] is the one the client sends. */
+/** The WebView's own cookie jar, so the HTTP client and the hidden browser are one visitor. */
 class WebkitCookies : CookieStore {
     private val manager: CookieManager = CookieManager.getInstance()
 
@@ -13,8 +13,4 @@ class WebkitCookies : CookieStore {
     }
 
     fun flush() = manager.flush()
-
-    fun clear(done: () -> Unit) {
-        manager.removeAllCookies { manager.flush(); done() }
-    }
 }
