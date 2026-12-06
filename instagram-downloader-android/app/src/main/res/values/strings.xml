@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">اینستاسیور</string>
+    <string name="intro">لینک پست، ریلز یا IGTV را از اینستاگرام کپی کنید و اینجا بچسبانید. یا در خود اینستاگرام «اشتراک‌گذاری» را بزنید و اینستاسیور را انتخاب کنید.</string>
+    <string name="link_hint">لینک اینستاگرام</string>
+    <string name="paste">چسباندن</string>
+    <string name="download">دانلود</string>
+
+    <string name="fetching">در حال خواندن پست…</string>
+    <string name="queued">%1$d فایل در صف دانلود (%2$d عکس، %3$d ویدیو)</string>
+    <string name="all_done">دانلود تمام شد ✓ فایل‌ها در گالری، پوشهٔ %1$s</string>
+    <string name="some_failed">%1$d فایل از %2$d دانلود نشد. دوباره امتحان کنید.</string>
+    <string name="unknown_owner">پست اینستاگرام</string>
+    <string name="photo">عکس</string>
+    <string name="video">ویدیو</string>
+    <string name="st_pending">در صف</string>
+    <string name="st_running">در حال دانلود</string>
+    <string name="st_percent">%1$d٪</string>
+    <string name="st_paused">منتظر اینترنت</string>
+    <string name="st_done">ذخیره شد ✓</string>
+    <string name="st_failed">ناموفق</string>
+
+    <string name="err_empty">اول لینک را وارد کنید</string>
+    <string name="err_clipboard_empty">کلیپ‌بورد خالی است. اول لینک را در اینستاگرام کپی کنید.</string>
+    <string name="err_bad_link">این لینکِ یک پست اینستاگرام نیست. لینک پست، ریلز یا IGTV بدهید.</string>
+    <string name="err_story">دانلود استوری فعلاً پشتیبانی نمی‌شود؛ فقط پست، ریلز و IGTV.</string>
+    <string name="err_not_found">این پست پیدا نشد. شاید پاک شده یا صفحه‌اش خصوصی است.</string>
+    <string name="err_login">اینستاگرام برای این پست ورود به حساب می‌خواهد. وارد شوید و دوباره امتحان کنید.</string>
+    <string name="err_rate">اینستاگرام موقتاً درخواست‌ها را محدود کرده. چند دقیقه بعد امتحان کنید، یا وارد حساب شوید.</string>
+    <string name="err_network">به اینستاگرام وصل نشد. اینترنت (یا فیلترشکن) را بررسی کنید.</string>
+    <string name="err_unknown">نشد فایل‌های این پست را پیدا کرد. با ورود به حساب اینستاگرام معمولاً درست می‌شود.</string>
+    <string name="err_storage">بدون اجازهٔ ذخیره‌سازی نمی‌شود فایل را ذخیره کرد.</string>
+    <string name="err_enqueue">شروع دانلود نشد: %1$s</string>
+
+    <string name="login">ورود به اینستاگرام</string>
+    <string name="logout">خروج</string>
+    <string name="logout_confirm">از حساب اینستاگرام در این برنامه خارج شوید؟</string>
+    <string name="login_title">ورود به اینستاگرام</string>
+    <string name="login_done">تمام</string>
+    <string name="login_ok">وارد شدید ✓</string>
+    <string name="account_in">وارد حساب اینستاگرام شده‌اید</string>
+    <string name="account_out">بدون ورود به حساب، فقط پست‌های عمومی (و نه همیشه) دانلود می‌شوند</string>
+</resources>
