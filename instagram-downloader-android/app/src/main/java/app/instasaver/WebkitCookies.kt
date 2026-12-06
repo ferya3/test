@@ -13,4 +13,9 @@ class WebkitCookies : CookieStore {
     }
 
     fun flush() = manager.flush()
+
+    /** Logs out: drops the session along with every other Instagram cookie. */
+    fun clear(done: () -> Unit) {
+        manager.removeAllCookies { manager.flush(); done() }
+    }
 }

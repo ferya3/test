@@ -12,7 +12,7 @@ enum class Failure { BAD_LINK, SHARE_LINK, STORY, NOT_FOUND, PRIVATE, RATE_LIMIT
 
 class InstagramException(val failure: Failure) : Exception(failure.name)
 
-/** Cookies shared with the hidden WebView, so both look like one visitor to Instagram. */
+/** Cookies shared with the login page and the hidden WebView: one sign-in serves all three. */
 interface CookieStore {
     fun header(url: String): String?
     fun store(url: String, setCookie: String)
@@ -24,8 +24,9 @@ interface CookieStore {
 }
 
 /**
- * Reads a public post without an Instagram account, over plain HTTP. When every route here fails,
- * [WebExtractor] still has the post page itself to try.
+ * Reads a post over plain HTTP: with the account's session through the media API when the user has
+ * logged in, and through the logged-out web routes otherwise. When every route here fails,
+ * [WebExtractor] still has the post page itself to try, with the same cookies.
  */
 class InstagramClient(
     private val cookies: CookieStore,
@@ -41,6 +42,8 @@ class InstagramClient(
         var notFound = false
         var reachedServer = false
     }
+
+    fun isLoggedIn() = cookies.value(WEB, "sessionid") != null
 
     /** The post's shortcode from pasted or shared text, following `/share/` redirects. */
     suspend fun shortcode(input: String): String = withContext(Dispatchers.IO) {
@@ -62,6 +65,8 @@ class InstagramClient(
     suspend fun fetchPost(code: String): Post = withContext(Dispatchers.IO) {
         val trouble = Trouble()
         var lsd: String? = null
+
+        if (isLoggedIn()) attempt(trouble) { viaApi(code, trouble) }?.let { return@withContext it }
 
         attempt(trouble) {
             val r = get("$WEB/p/$code/", pageHeaders())
@@ -100,6 +105,17 @@ class InstagramClient(
     }
 
     // --- the routes ---------------------------------------------------------------------------------
+
+    /** The media API the website uses once logged in; answers private posts the account follows too. */
+    private fun viaApi(code: String, trouble: Trouble): Post? {
+        val pk = LinkParser.mediaPk(code)
+        for (host in listOf(WEB, "https://i.instagram.com")) {
+            val r = get("$host/api/v1/media/$pk/info/", apiHeaders(code))
+            note(r, trouble)
+            if (r.code == 200) answer(r.body, code, trouble)?.let { return it }
+        }
+        return null
+    }
 
     /** The same query, with the same form fields, the logged-out web app itself sends. */
     private fun viaGraphqlPost(code: String, lsd: String, trouble: Trouble): Post? {
