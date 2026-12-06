@@ -24,6 +24,7 @@
     <string name="err_empty">اول لینک را وارد کنید</string>
     <string name="err_clipboard_empty">کلیپ‌بورد خالی است. اول لینک را در اینستاگرام کپی کنید.</string>
     <string name="err_bad_link">این لینکِ یک پست اینستاگرام نیست. لینک پست، ریلز یا IGTV بدهید.</string>
+    <string name="err_share_link">این لینکِ share باز نشد. در اینستاگرام روی ⋯ پست بزنید، «Copy link» را انتخاب کنید و آن لینک را بدهید.</string>
     <string name="err_story">دانلود استوری فعلاً پشتیبانی نمی‌شود؛ فقط پست، ریلز و IGTV.</string>
     <string name="err_not_found">این پست پیدا نشد. شاید پاک شده یا صفحه‌اش خصوصی است.</string>
     <string name="err_private">اینستاگرام این پست را بدون ورود نشان نمی‌دهد. یا صفحه‌اش خصوصی است، یا اینستاگرام موقتاً سخت گرفته؛ چند دقیقه بعد یا با سرور دیگری از فیلترشکن امتحان کنید.</string>

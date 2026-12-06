@@ -8,7 +8,7 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** Why a link could not be turned into downloads; the activity words each one for the user. */
-enum class Failure { BAD_LINK, STORY, NOT_FOUND, PRIVATE, RATE_LIMITED, NETWORK, UNKNOWN }
+enum class Failure { BAD_LINK, SHARE_LINK, STORY, NOT_FOUND, PRIVATE, RATE_LIMITED, NETWORK, UNKNOWN }
 
 class InstagramException(val failure: Failure) : Exception(failure.name)
 
@@ -45,7 +45,8 @@ class InstagramClient(
     /** The post's shortcode from pasted or shared text, following `/share/` redirects. */
     suspend fun shortcode(input: String): String = withContext(Dispatchers.IO) {
         var url = LinkParser.findUrl(input) ?: throw InstagramException(Failure.BAD_LINK)
-        if (LinkParser.isShareLink(url)) {
+        val shared = LinkParser.isShareLink(url)
+        if (shared) {
             url = try {
                 get(url, pageHeaders()).finalUrl
             } catch (e: IOException) {
@@ -53,7 +54,9 @@ class InstagramClient(
             }
         }
         if (LinkParser.isStory(url)) throw InstagramException(Failure.STORY)
-        LinkParser.shortcode(url) ?: throw InstagramException(Failure.BAD_LINK)
+        // A share link Instagram did not redirect (it may answer with an error page or a login
+        // page instead) is a share link problem, not a malformed link.
+        LinkParser.shortcode(url) ?: throw InstagramException(if (shared) Failure.SHARE_LINK else Failure.BAD_LINK)
     }
 
     suspend fun fetchPost(code: String): Post = withContext(Dispatchers.IO) {

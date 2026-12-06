@@ -194,6 +194,7 @@ class MainActivity : AppCompatActivity() {
     private fun showFailure(f: Failure) {
         val msg = when (f) {
             Failure.BAD_LINK -> R.string.err_bad_link
+            Failure.SHARE_LINK -> R.string.err_share_link
             Failure.STORY -> R.string.err_story
             Failure.NOT_FOUND -> R.string.err_not_found
             Failure.PRIVATE -> R.string.err_private
