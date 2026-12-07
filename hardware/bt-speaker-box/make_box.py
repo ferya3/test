@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Parametric laser-cut enclosure for a stereo Bluetooth speaker
-with two rectangular drivers (96 x 30 x 22 mm body, 112 mm over the ears).
+with two rectangular drivers (96 x 30 x 22 mm body, 112 mm over the ears)
+mounted back to back: one on the front panel, one on the back panel.
 
 Outputs (in ./out):
   speaker_box.svg   cut file (red hairline = cut), units: mm
@@ -34,15 +35,17 @@ GRILLE = "holes"        # "holes" = honeycomb grille, "open" = one window (use f
 GRILLE_W, GRILLE_H = 86.0, 22.0          # grille area per driver (inside the frame)
 GRILLE_HOLE_D, GRILLE_PITCH = 3.0, 4.4
 
-SPK_GAP = 8.0       # gap between the ears of the two drivers
 SIDE_CLEAR = 3.0    # clearance ear <-> side wall
 IN_H = 50.0         # internal height
-IN_D = 55.0         # internal depth (front panel -> back panel)
+MAGNET_GAP = 30.0   # free space between the two magnets (battery + board)
+IN_D = 2 * SPK_D + MAGNET_GAP   # internal depth (front panel -> back panel)
 
-# back panel controls (x measured from the back panel centre, viewed from behind)
-USB_C = dict(x=0.0, w=10.0, h=4.5)       # Type-C charge port of the TP4056 / board
-SWITCH = dict(x=-38.0, w=19.0, h=13.0)   # KCD1 mini rocker switch cut-out
-VOLUME = dict(x=38.0, d=7.2)             # volume pot bushing (M7)
+# controls on the side panels, in the free space between the magnets
+# (y measured from the panel centre)
+SWITCH = dict(y=10.0, w=13.0, h=19.0)    # right side: KCD1 mini rocker (13 x 19)
+VOLUME = dict(y=-13.0, d=7.2)            # right side: volume pot bushing (M7)
+USB_C = dict(y=6.0, w=4.5, h=10.0)       # left side: Type-C charge port (upright)
+LED = dict(y=-10.0, d=3.2)               # left side: 3 mm charge/status LED
 
 CORNER_LEG = 16.0   # triangular corner blocks for the back-panel screws
 CORNER_LAYERS = 3   # stacked layers per block (3 x 3 mm = 9 mm)
@@ -51,7 +54,7 @@ PILOT_D = 2.2       # pilot hole in the blocks (M3 self-tapping)
 BACK_SCREW_D = 3.4
 
 # ---------------------------------------------------------------- derived size
-IN_W = 2 * SPK_EAR_L + SPK_GAP + 2 * SIDE_CLEAR
+IN_W = SPK_EAR_L + 2 * SIDE_CLEAR
 W = IN_W + 2 * T          # outer width
 H = IN_H + 2 * T          # outer height
 D = T + IN_D              # depth of the finger-jointed shell (back panel adds T)
@@ -138,9 +141,9 @@ def panel_outline(name, pieces):
 def check_shell(outlines):
     """Every point of the shell must belong to exactly one panel."""
     bad = 0
-    for x in np.arange(0.13, W, 0.71):
-        for y in np.arange(0.11, H, 0.53):
-            for z in np.arange(0.17, D, 0.61):
+    for x in np.arange(0.1317, W, 0.7071):
+        for y in np.arange(0.1123, H, 0.5303):
+            for z in np.arange(0.1731, D, 0.6127):
                 pt = (x, y, z)
                 inside_any = False
                 owners = 0
@@ -163,14 +166,10 @@ def rrect(cx, cy, w, h, r):
                 cx + w / 2 - r, cy + h / 2 - r).buffer(r, quad_segs=16)
 
 
-def speaker_centres():
-    off = SPK_EAR_L / 2 + SPK_GAP / 2
-    return [(W / 2 - off, H / 2), (W / 2 + off, H / 2)]
-
-
-def front_features():
+def speaker_features():
+    """Grille + ear holes of one driver, centred on a W x H panel."""
     holes_poly, circles = [], []
-    for cx, cy in speaker_centres():
+    for cx, cy in [(W / 2, H / 2)]:
         area = rrect(cx, cy, GRILLE_W, GRILLE_H, GRILLE_H / 2)
         if GRILLE == "open":
             holes_poly.append(area)
@@ -192,17 +191,25 @@ def front_features():
 
 
 def back_panel():
-    shape = rect(0, 0, W, H)
-    cx, cy = W / 2, H / 2
-    holes = [rrect(cx + USB_C["x"], cy, USB_C["w"], USB_C["h"], 1.5),
-             rect(cx + SWITCH["x"] - SWITCH["w"] / 2, cy - SWITCH["h"] / 2,
-                  cx + SWITCH["x"] + SWITCH["w"] / 2, cy + SWITCH["h"] / 2)]
-    circles = [(cx + VOLUME["x"], cy, VOLUME["d"] / 2)]
+    holes, circles = speaker_features()
     k = T + CORNER_HOLE
     for x in (k, W - k):
         for y in (k, H - k):
             circles.append((x, y, BACK_SCREW_D / 2))
-    return shape.difference(unary_union(holes)), circles
+    return rect(0, 0, W, H).difference(unary_union(holes)), circles
+
+
+def side_controls(outline, which):
+    """Side panels are drawn in (z, y); controls sit between the magnets."""
+    zc, yc = T + SPK_D + MAGNET_GAP / 2, H / 2
+    if which == "right":
+        holes = [rect(zc - SWITCH["w"] / 2, yc + SWITCH["y"] - SWITCH["h"] / 2,
+                      zc + SWITCH["w"] / 2, yc + SWITCH["y"] + SWITCH["h"] / 2)]
+        circles = [(zc, yc + VOLUME["y"], VOLUME["d"] / 2)]
+    else:
+        holes = [rrect(zc, yc + USB_C["y"], USB_C["w"], USB_C["h"], 1.5)]
+        circles = [(zc, yc + LED["y"], LED["d"] / 2)]
+    return outline.difference(unary_union(holes)), circles
 
 
 def corner_block():
@@ -223,14 +230,14 @@ def build_parts():
     bad = check_shell(outlines)
     if bad:
         raise SystemExit(f"finger joints overlap or leave gaps at {bad} points")
-    fh, fc = front_features()
+    fh, fc = speaker_features()
     parts = {
         "front": (outlines["front"].difference(unary_union(fh)) if fh else outlines["front"], fc),
         "back": back_panel(),
         "top": (outlines["top"], []),
         "bottom": (outlines["bottom"], []),
-        "left": (outlines["left"], []),
-        "right": (outlines["right"], []),
+        "left": side_controls(outlines["left"], "left"),
+        "right": side_controls(outlines["right"], "right"),
     }
     blk = corner_block()
     for i in range(4 * CORNER_LAYERS):
@@ -241,10 +248,16 @@ def build_parts():
 def layout(parts, gap=4.0, margin=5.0):
     """Place parts on a sheet; returns {name: (dx, dy)} and sheet size."""
     pos, y = {}, margin
-    for n in ("front", "back", "top", "bottom"):
-        b = parts[n][0].bounds
-        pos[n] = (margin - b[0], y - b[1])
-        y += (b[3] - b[1]) + gap
+    width = margin
+    for row in (("front", "back"), ("top", "bottom")):
+        x, row_h = margin, 0
+        for n in row:
+            b = parts[n][0].bounds
+            pos[n] = (x - b[0], y - b[1])
+            x += (b[2] - b[0]) + gap
+            row_h = max(row_h, b[3] - b[1])
+        width = max(width, x - gap + margin)
+        y += row_h + gap
     x = margin
     row_h = 0
     for n in ("left", "right"):
@@ -257,7 +270,7 @@ def layout(parts, gap=4.0, margin=5.0):
     per_col = max(1, int((row_h + 3) // cell))
     for i, n in enumerate(blocks):
         pos[n] = (x + (i // per_col) * cell, y + (i % per_col) * cell)
-    sheet_w = max(W + 2 * margin, x + math.ceil(len(blocks) / per_col) * cell + margin)
+    sheet_w = max(width, x + math.ceil(len(blocks) / per_col) * cell + margin)
     sheet_h = y + row_h + margin
     return pos, sheet_w, sheet_h
 
@@ -338,29 +351,32 @@ def render_3d(parts, outlines, png_path):
                               to3(u1, v1, rng[1]), to3(u0, v0, rng[1])])
         return faces
 
-    fig = plt.figure(figsize=(12, 5), dpi=200)
+    fig = plt.figure(figsize=(8, 6), dpi=200)
     ax = fig.add_subplot(projection="3d")
     third_of = {"front": 2, "top": 1, "bottom": 1, "left": 0, "right": 0}
     colours = {"front": "#c9a26b", "top": "#e0c08e", "bottom": "#e0c08e",
                "left": "#d8b27c", "right": "#d8b27c", "back": "#b8915c"}
-    for n in ("bottom", "left", "right", "top", "front"):
+    for n in ("back", "bottom", "left", "right", "top", "front"):
         poly, circles = parts[n]
-        rng = PANELS[n]["slab"][third_of[n]]
-        f = solid(poly, circles, PANELS[n]["axes"], third_of[n], rng)
+        if n == "back":
+            f = solid(poly, circles, (0, 1), 2, (D, D + T))
+        else:
+            rng = PANELS[n]["slab"][third_of[n]]
+            f = solid(poly, circles, PANELS[n]["axes"], third_of[n], rng)
         ax.add_collection3d(Poly3DCollection(f, facecolor=colours[n],
                                              edgecolor="none", alpha=1.0))
     # dark driver faces behind the grille
-    for cx, cy in speaker_centres():
-        z = T + 0.5
+    cx, cy = W / 2, H / 2
+    for z in (T + 0.5, D - 0.5):
         ax.add_collection3d(Poly3DCollection(
             [[(cx - SPK_L / 2, z, cy - SPK_H / 2), (cx + SPK_L / 2, z, cy - SPK_H / 2),
               (cx + SPK_L / 2, z, cy + SPK_H / 2), (cx - SPK_L / 2, z, cy + SPK_H / 2)]],
             facecolor="#222222"))
     ax.set_xlim(0, W)
-    ax.set_ylim(0, D)
+    ax.set_ylim(0, D + T)
     ax.set_zlim(0, H)
-    ax.set_box_aspect((W, D, H), zoom=0.95)
-    ax.view_init(elev=18, azim=-70)
+    ax.set_box_aspect((W, D + T, H), zoom=0.9)
+    ax.view_init(elev=22, azim=-55)
     ax.set_axis_off()
     ax.set_title(f"Outer size {W:.0f} x {H:.0f} x {D + T:.0f} mm", fontsize=10)
     fig.savefig(png_path, bbox_inches="tight", facecolor="white")
@@ -378,7 +394,7 @@ def main():
     print(f"internal : {IN_W:.1f} x {IN_H:.1f} x {IN_D:.1f} mm "
           f"= {IN_W * IN_H * IN_D / 1000:.0f} cm3")
     print(f"sheet    : {sw:.0f} x {sh:.0f} mm, {len(parts)} parts")
-    print(f"grille   : {len(parts['front'][1]) - 4} holes per front panel")
+    print(f"grille   : {len(parts['front'][1]) - 4} holes per speaker")
 
 
 if __name__ == "__main__":
