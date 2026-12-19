@@ -50,7 +50,12 @@ test('upload → view → file, then expiry', async () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.ok(j.ok);
-    assert.match(j.url, /^https:\/\/invoice\.example\.com\/p\/[A-Za-z0-9]{22}$/);
+    assert.match(j.url, /^https:\/\/invoice\.example\.com\/p\/[A-Za-z0-9]{22}\.pdf$/);
+
+    const direct = await fetch(`${s.base}/p/${j.token}.pdf`);
+    assert.equal(direct.status, 200);
+    assert.equal(direct.headers.get('content-type'), 'application/pdf');
+    assert.deepEqual(Buffer.from(await direct.arrayBuffer()), PDF);
 
     const v = await fetch(`${s.base}/p/${j.token}`);
     assert.equal(v.status, 200);
@@ -148,6 +153,7 @@ test('SMS text puts the link on its own line and ends with the opt-out', async (
     const j = await (await upload(s.base)).json();
     const lines = sent.split('\n');
     assert.ok(lines.includes(j.url));
+    assert.ok(j.url.endsWith('.pdf'));
     const i = lines.indexOf(j.url);
     assert.equal(lines[i - 1], '');
     assert.equal(lines[i + 1], '');

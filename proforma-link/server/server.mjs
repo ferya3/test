@@ -12,6 +12,8 @@ import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile, readdir, rm, rename, appendFile } from 'node:fs/promises';
 import path from 'node:path';
 
+export const VERSION = '2026-12-19.4';
+
 // ---------------------------------------------------------------------------
 // تنظیمات (از متغیرهای محیطی)
 // ---------------------------------------------------------------------------
@@ -282,7 +284,8 @@ export async function createApp(cfg, { fetchImpl = fetch, now = () => Date.now()
     const meta = { name, mobile, createdAt, expiresAt, views: 0, firstViewAt: null, sms: null, revoked: false };
     await db.save(token, pdf, meta);
 
-    const url = `${cfg.publicUrl}/p/${token}`;
+    // لینک مستقیم به فایل با پسوند .pdf تا گوشی آن را مستقیم باز کند
+    const url = `${cfg.publicUrl}/p/${token}.pdf`;
     const text = cfg.smsTemplate
       .replaceAll('{name}', name).replaceAll('{company}', cfg.companyName)
       .replaceAll('{url}', url).replaceAll('{expires}', faDate(expiresAt));
@@ -332,6 +335,9 @@ export async function createApp(cfg, { fetchImpl = fetch, now = () => Date.now()
     const { state, meta } = await loadValid(token);
     if (state === 'missing') return notFound(res);
     if (state === 'expired') return expired(res);
+    meta.views += 1;
+    meta.firstViewAt ??= now();
+    await db.updateMeta(token, meta);
     const pdf = await db.pdf(token);
     const fname = `proforma-${meta.name}.pdf`;
     return send(res, 200, pdf, {
@@ -360,7 +366,8 @@ export async function createApp(cfg, { fetchImpl = fetch, now = () => Date.now()
       let m;
       if (req.method === 'POST' && p === '/api/upload') return await handleUpload(req, res);
       if (req.method === 'POST' && (m = p.match(/^\/api\/revoke\/([^/]+)$/))) return await handleRevoke(req, res, m[1]);
-      if (req.method === 'GET' && p === '/health') return json(res, 200, { ok: true });
+      if (req.method === 'GET' && p === '/health') return json(res, 200, { ok: true, version: VERSION, linkDays: cfg.linkDays, linkUntil: cfg.linkUntil });
+      if (req.method === 'GET' && (m = p.match(/^\/p\/([^/]+)\.pdf$/))) return await handleFile(req, res, m[1], ip, u.searchParams.has('download'));
       if (req.method === 'GET' && (m = p.match(/^\/p\/([^/]+)$/))) return await handleView(req, res, m[1], ip);
       if (req.method === 'GET' && (m = p.match(/^\/p\/([^/]+)\/file$/))) return await handleFile(req, res, m[1], ip, u.searchParams.has('download'));
       if (req.method === 'GET' && p === '/robots.txt') return send(res, 200, 'User-agent: *\nDisallow: /\n', { 'Content-Type': 'text/plain' });
