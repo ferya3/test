@@ -9,7 +9,7 @@ PORT="${PORT:-3100}"
 APP_DIR=/opt/proforma-invoice
 DATA_DIR=/var/lib/proforma-invoice
 ENV_FILE=/etc/proforma-invoice.env
-RAW="https://raw.githubusercontent.com/ferya3/test/${BRANCH:-claude/project-thread-y9j6qc}/proforma-link/server/server.mjs"
+RAW="${RAW:-https://raw.githubusercontent.com/ferya3/test/${BRANCH:-claude/project-thread-y9j6qc}/proforma-link/server/server.mjs}"
 
 say() { echo; echo "### $*"; }
 
@@ -23,9 +23,9 @@ fi
 
 say "۱) دریافت برنامه"
 mkdir -p "$APP_DIR"
-curl -fsSL "$RAW" -o "$APP_DIR/server.mjs.new"
-"$NODE" --check "$APP_DIR/server.mjs.new"
-mv "$APP_DIR/server.mjs.new" "$APP_DIR/server.mjs"
+curl -fsSL "$RAW" -o "$APP_DIR/server.new.mjs"
+"$NODE" --check "$APP_DIR/server.new.mjs"
+mv "$APP_DIR/server.new.mjs" "$APP_DIR/server.mjs"
 
 say "۲) کاربر سیستمی و پوشه‌ی داده"
 id proforma >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin proforma
