@@ -180,3 +180,11 @@ test('default link lifetime is 3 days', async () => {
     assert.equal(j.expiresAt - t, 3 * 86400000);
   } finally { await s.close(); }
 });
+
+test('LINK_BASE puts the SMS link on another host and path', async () => {
+  const s = await start({ LINK_BASE: 'https://kiyanbehsaz.com/pf/' });
+  try {
+    const j = await (await upload(s.base)).json();
+    assert.match(j.url, /^https:\/\/kiyanbehsaz\.com\/pf\/[A-Za-z0-9]{22}\.pdf$/);
+  } finally { await s.close(); }
+});

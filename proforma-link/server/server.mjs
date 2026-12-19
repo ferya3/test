@@ -12,7 +12,7 @@ import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile, readdir, rm, rename, appendFile } from 'node:fs/promises';
 import path from 'node:path';
 
-export const VERSION = '2026-12-19.4';
+export const VERSION = '2026-12-19.5';
 
 // ---------------------------------------------------------------------------
 // تنظیمات (از متغیرهای محیطی)
@@ -22,6 +22,8 @@ export function loadConfig(env = process.env) {
     port: Number(env.PORT || 3100),
     dataDir: env.DATA_DIR || path.resolve('data'),
     publicUrl: (env.PUBLIC_URL || 'https://invoice.kiyanbehsaz.com').replace(/\/+$/, ''),
+    // آدرس پایه‌ی لینک پیامک؛ مثلاً https://kiyanbehsaz.com/pf (nginx سایت اصلی /pf/ را به /p/ همین سرویس می‌فرستد)
+    linkBase: (env.LINK_BASE || '').replace(/\/+$/, ''),
     uploadKey: env.UPLOAD_KEY || '',
     linkDays: Number(env.LINK_DAYS || 3),
     // day-end: هر لینک در پایان همان روز (به وقت تهران) منقضی و پاک می‌شود؛ days: بعد از LINK_DAYS روز
@@ -285,7 +287,7 @@ export async function createApp(cfg, { fetchImpl = fetch, now = () => Date.now()
     await db.save(token, pdf, meta);
 
     // لینک مستقیم به فایل با پسوند .pdf تا گوشی آن را مستقیم باز کند
-    const url = `${cfg.publicUrl}/p/${token}.pdf`;
+    const url = `${cfg.linkBase || cfg.publicUrl + '/p'}/${token}.pdf`;
     const text = cfg.smsTemplate
       .replaceAll('{name}', name).replaceAll('{company}', cfg.companyName)
       .replaceAll('{url}', url).replaceAll('{expires}', faDate(expiresAt));
