@@ -1,10 +1,10 @@
-# ارسال لینک پیش‌فاکتور با پیامک (invoice.kianbehsaz.com)
+# ارسال لینک پیش‌فاکتور با پیامک (invoice.kiyanbehsaz.com)
 
 حسابدار پیش‌فاکتور را در راهکاران صادر می‌کند و PDF آن را با نام مشتری (مثلاً `شاکر.pdf`) در پوشه‌ی `outbox` ذخیره می‌کند. بقیه‌ی کار خودکار است:
 
 1. اسکریپت `agent/send-proformas.ps1` روی کامپیوتر حسابداری هر ۵ دقیقه پوشه را نگاه می‌کند.
 2. شماره‌ی موبایل را با نام مشتری از `customers.csv` پیدا می‌کند.
-3. فایل را با HTTPS و کلید محرمانه به `invoice.kianbehsaz.com` می‌فرستد.
+3. فایل را با HTTPS و کلید محرمانه به `invoice.kiyanbehsaz.com` می‌فرستد.
 4. سرور یک لینک تصادفی ۷ روزه می‌سازد و آن را با پیامک واید برای مشتری می‌فرستد.
 5. مشتری لینک را باز می‌کند و PDF را می‌بیند یا دانلود می‌کند. بعد از ۷ روز لینک از کار می‌افتد و فایل پاک می‌شود.
 
@@ -27,8 +27,8 @@ customers.csv
    - `SMS_USERNAME`، `SMS_PASSWORD`، `SMS_SENDER`: همان مقادیر پنل واید در سامانه‌ی فیش حقوقی.
    - برای آزمایش بدون فرستادن پیامک: `SMS_MODE=dry-run` (متن پیامک فقط در `events.log` ثبت می‌شود).
 4. سرویس `invoice` را از `deploy/docker-compose.invoice.yml` به `docker-compose.yml` اضافه کنید.
-5. بلوک‌های `deploy/nginx-invoice.conf` را به `deploy/nginx/kianbehsaz.conf` اضافه کنید. گواهی SSL باید `invoice.kianbehsaz.com` را پوشش دهد (گواهی Origin کلادفلر برای `*.kianbehsaz.com` کافی است).
-6. `docker compose up -d --build`، سپس `https://invoice.kianbehsaz.com/health` باید `{"ok":true}` بدهد.
+5. بلوک‌های `deploy/nginx-invoice.conf` را به `deploy/nginx/kianbehsaz.conf` اضافه کنید. گواهی SSL باید `invoice.kiyanbehsaz.com` را پوشش دهد (گواهی Origin کلادفلر برای `*.kiyanbehsaz.com` کافی است).
+6. `docker compose up -d --build`، سپس `https://invoice.kiyanbehsaz.com/health` باید `{"ok":true}` بدهد.
 
 تست‌ها: `cd server && node --test`
 
@@ -45,7 +45,7 @@ customers.csv
    ```
    $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File D:\Proforma\agent\send-proformas.ps1'
    $t = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
-   Register-ScheduledTask -TaskName 'ارسال پیش‌فاکتور' -Action $a -Trigger $t -Description 'outbox → invoice.kianbehsaz.com'
+   Register-ScheduledTask -TaskName 'ارسال پیش‌فاکتور' -Action $a -Trigger $t -Description 'outbox → invoice.kiyanbehsaz.com'
    ```
 
 ## رفتار در خطا

@@ -1,4 +1,4 @@
-// سرویس لینک پیش‌فاکتور (invoice.kianbehsaz.com)
+// سرویس لینک پیش‌فاکتور (invoice.kiyanbehsaz.com)
 //
 // کار این سرویس:
 //   ۱) دریافت PDF پیش‌فاکتور از کامپیوتر حسابداری (فقط با کلید UPLOAD_KEY)
@@ -19,7 +19,7 @@ export function loadConfig(env = process.env) {
   const cfg = {
     port: Number(env.PORT || 3100),
     dataDir: env.DATA_DIR || path.resolve('data'),
-    publicUrl: (env.PUBLIC_URL || 'https://invoice.kianbehsaz.com').replace(/\/+$/, ''),
+    publicUrl: (env.PUBLIC_URL || 'https://invoice.kiyanbehsaz.com').replace(/\/+$/, ''),
     uploadKey: env.UPLOAD_KEY || '',
     linkDays: Number(env.LINK_DAYS || 7),
     maxPdfBytes: Number(env.MAX_PDF_MB || 10) * 1024 * 1024,
