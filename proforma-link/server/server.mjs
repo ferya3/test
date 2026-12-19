@@ -22,6 +22,8 @@ export function loadConfig(env = process.env) {
     publicUrl: (env.PUBLIC_URL || 'https://invoice.kiyanbehsaz.com').replace(/\/+$/, ''),
     uploadKey: env.UPLOAD_KEY || '',
     linkDays: Number(env.LINK_DAYS || 7),
+    // day-end: هر لینک در پایان همان روز (به وقت تهران) منقضی و پاک می‌شود؛ days: بعد از LINK_DAYS روز
+    linkUntil: env.LINK_UNTIL === 'day-end' ? 'day-end' : 'days',
     maxPdfBytes: Number(env.MAX_PDF_MB || 10) * 1024 * 1024,
     companyName: env.COMPANY_NAME || 'کیان بهساز',
     smsMode: env.SMS_MODE || 'afe', // afe | dry-run
@@ -88,6 +90,13 @@ function faDateTime(ms) {
   return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
     timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
   }).format(new Date(ms));
+}
+
+/** پایان روزِ جاری به وقت تهران (UTC+3:30، ایران از ۱۴۰۱ ساعت تابستانی ندارد). */
+export function endOfTehranDay(ms) {
+  const offset = 3.5 * 3600000;
+  const dayStart = Math.floor((ms + offset) / 86400000) * 86400000 - offset;
+  return dayStart + 86400000 - 1000; // ۲۳:۵۹:۵۹
 }
 
 function readBody(req, limit) {
@@ -257,7 +266,7 @@ export async function createApp(cfg, { fetchImpl = fetch, now = () => Date.now()
 
     const token = newToken();
     const createdAt = now();
-    const expiresAt = createdAt + cfg.linkDays * 86400000;
+    const expiresAt = cfg.linkUntil === 'day-end' ? endOfTehranDay(createdAt) : createdAt + cfg.linkDays * 86400000;
     const meta = { name, mobile, createdAt, expiresAt, views: 0, firstViewAt: null, sms: null, revoked: false };
     await db.save(token, pdf, meta);
 
@@ -358,6 +367,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const cfg = loadConfig();
   const { server, cleanup } = await createApp(cfg);
   await cleanup();
-  setInterval(() => cleanup().catch(console.error), 60 * 60 * 1000).unref();
+  setInterval(() => cleanup().catch(console.error), 5 * 60 * 1000).unref();
   server.listen(cfg.port, () => console.log(`proforma-link on :${cfg.port} (${cfg.publicUrl}, sms=${cfg.smsMode})`));
 }

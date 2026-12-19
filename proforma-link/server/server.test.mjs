@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { loadConfig, createApp, normalizeMobile, sendSms } from './server.mjs';
+import { loadConfig, createApp, normalizeMobile, sendSms, endOfTehranDay } from './server.mjs';
 
 const KEY = 'k'.repeat(40);
 const PDF = Buffer.from('%PDF-1.4\n% test\n');
@@ -117,4 +117,25 @@ test('sendSms sends the wide.ir query and accepts a numeric id', async () => {
   assert.equal(called.host, 'www.wide.ir');
   assert.equal(called.searchParams.get('Mobile'), '09121234567');
   assert.equal(called.searchParams.get('SMS'), 'سلام');
+});
+
+test('endOfTehranDay', () => {
+  // 2026-12-19 10:00 UTC = 13:30 Tehran → ends 2026-12-19 23:59:59 Tehran = 20:29:59 UTC
+  assert.equal(new Date(endOfTehranDay(Date.UTC(2026, 11, 19, 10, 0))).toISOString(), '2026-12-19T20:29:59.000Z');
+  // 21:00 UTC = 00:30 next day in Tehran → ends 2026-12-20 20:29:59 UTC
+  assert.equal(new Date(endOfTehranDay(Date.UTC(2026, 11, 19, 21, 0))).toISOString(), '2026-12-20T20:29:59.000Z');
+});
+
+test('LINK_UNTIL=day-end expires the link and file at the end of the Tehran day', async () => {
+  let t = Date.UTC(2026, 11, 19, 10, 0);
+  const s = await start({ LINK_UNTIL: 'day-end' }, { now: () => t });
+  try {
+    const j = await (await upload(s.base)).json();
+    assert.equal(new Date(j.expiresAt).toISOString(), '2026-12-19T20:29:59.000Z');
+    t = Date.UTC(2026, 11, 19, 20, 0);
+    assert.equal((await fetch(`${s.base}/p/${j.token}`)).status, 200);
+    t = Date.UTC(2026, 11, 19, 20, 31);
+    assert.equal((await fetch(`${s.base}/p/${j.token}`)).status, 410);
+    assert.equal(await s.app.cleanup(), 1);
+  } finally { await s.close(); }
 });

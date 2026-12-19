@@ -34,6 +34,8 @@ curl -fsSL https://raw.githubusercontent.com/ferya3/test/claude/project-thread-y
 
 ارسال واقعی پیامک: در `/etc/proforma-invoice.env` مقدار `SMS_MODE=afe` و `SMS_USERNAME`، `SMS_PASSWORD`، `SMS_SENDER` (همان مقادیر پنل واید در سامانه‌ی فیش حقوقی) را بگذارید و `systemctl restart proforma-invoice` بزنید.
 
+پاک شدن در پایان روز: با `LINK_UNTIL=day-end` در `/etc/proforma-invoice.env` هر لینک و فایلش ساعت ۲۳:۵۹ همان روز (به وقت تهران) منقضی و پاک می‌شود. بدون آن، لینک `LINK_DAYS` روز (پیش‌فرض ۷) معتبر است.
+
 دیدن لاگ: `tail -f /var/lib/proforma-invoice/events.log` و `journalctl -u proforma-invoice`
 
 تست‌ها: `cd server && node --test`
