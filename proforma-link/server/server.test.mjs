@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { loadConfig, createApp, normalizeMobile, sendSms, endOfTehranDay } from './server.mjs';
+import { loadConfig, createApp, normalizeMobile, sendSms, endOfTehranDay, newToken } from './server.mjs';
 
 const KEY = 'k'.repeat(40);
 const PDF = Buffer.from('%PDF-1.4\n% test\n');
@@ -50,7 +50,7 @@ test('upload → view → file, then expiry', async () => {
     assert.equal(r.status, 200);
     const j = await r.json();
     assert.ok(j.ok);
-    assert.match(j.url, /^https:\/\/invoice\.example\.com\/p\/[A-Za-z0-9_-]{43}$/);
+    assert.match(j.url, /^https:\/\/invoice\.example\.com\/p\/[A-Za-z0-9]{22}$/);
 
     const v = await fetch(`${s.base}/p/${j.token}`);
     assert.equal(v.status, 200);
@@ -62,7 +62,7 @@ test('upload → view → file, then expiry', async () => {
     assert.equal(f.headers.get('content-type'), 'application/pdf');
     assert.deepEqual(Buffer.from(await f.arrayBuffer()), PDF);
 
-    t += 8 * 86400000; // بعد از ۷ روز
+    t += 4 * 86400000; // بعد از ۳ روز
     assert.equal((await fetch(`${s.base}/p/${j.token}`)).status, 410);
     assert.equal(await s.app.cleanup(), 1);
     assert.equal((await fetch(`${s.base}/p/${j.token}`)).status, 404);
@@ -158,4 +158,19 @@ test('SMS text puts the link on its own line and ends with the opt-out', async (
 test('SMS_TEMPLATE from an env file turns \\n into new lines', () => {
   const cfg = loadConfig({ UPLOAD_KEY: KEY, SMS_MODE: 'dry-run', SMS_TEMPLATE: 'a\\n{url}\\nلغو 11' });
   assert.equal(cfg.smsTemplate, 'a\n{url}\nلغو 11');
+});
+
+test('tokens are 22 letters and digits, all different', () => {
+  const seen = new Set();
+  for (let i = 0; i < 2000; i++) { const k = newToken(); assert.match(k, /^[A-Za-z0-9]{22}$/); seen.add(k); }
+  assert.equal(seen.size, 2000);
+});
+
+test('default link lifetime is 3 days', async () => {
+  let t = Date.now();
+  const s = await start({}, { now: () => t });
+  try {
+    const j = await (await upload(s.base)).json();
+    assert.equal(j.expiresAt - t, 3 * 86400000);
+  } finally { await s.close(); }
 });

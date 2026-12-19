@@ -21,7 +21,7 @@ export function loadConfig(env = process.env) {
     dataDir: env.DATA_DIR || path.resolve('data'),
     publicUrl: (env.PUBLIC_URL || 'https://invoice.kiyanbehsaz.com').replace(/\/+$/, ''),
     uploadKey: env.UPLOAD_KEY || '',
-    linkDays: Number(env.LINK_DAYS || 7),
+    linkDays: Number(env.LINK_DAYS || 3),
     // day-end: هر لینک در پایان همان روز (به وقت تهران) منقضی و پاک می‌شود؛ days: بعد از LINK_DAYS روز
     linkUntil: env.LINK_UNTIL === 'day-end' ? 'day-end' : 'days',
     maxPdfBytes: Number(env.MAX_PDF_MB || 10) * 1024 * 1024,
@@ -67,10 +67,19 @@ export function normalizeMobile(raw) {
   return /^09\d{9}$/.test(s) ? s : null;
 }
 
-const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/; // 32 بایت تصادفی در base64url
+// توکن فقط حروف و عدد انگلیسی (۲۲ نویسه، حدود ۱۳۰ بیت) تا گوشی‌ها لینک را کامل تشخیص دهند.
+// توکن‌های قدیمی ۴۳ نویسه‌ای base64url هم تا انقضایشان پذیرفته می‌شوند.
+const TOKEN_RE = /^(?:[A-Za-z0-9]{22}|[A-Za-z0-9_-]{43})$/;
+const B62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
-function newToken() {
-  return randomBytes(32).toString('base64url');
+export function newToken() {
+  let out = '';
+  while (out.length < 22) {
+    for (const b of randomBytes(32)) {
+      if (b < 248 && out.length < 22) out += B62[b % 62]; // 248 = 4×62: بدون سوگیری
+    }
+  }
+  return out;
 }
 
 function keyMatches(given, expected) {

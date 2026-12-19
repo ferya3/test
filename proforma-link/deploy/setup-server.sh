@@ -37,7 +37,7 @@ if [ ! -f "$ENV_FILE" ]; then
 UPLOAD_KEY=$(openssl rand -hex 32)
 PUBLIC_URL=https://$DOMAIN
 COMPANY_NAME=کیان بهساز
-LINK_DAYS=7
+LINK_DAYS=3
 PORT=$PORT
 DATA_DIR=$DATA_DIR
 # dry-run: پیامک فرستاده نمی‌شود و فقط در $DATA_DIR/events.log ثبت می‌شود.
