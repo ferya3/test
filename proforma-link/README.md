@@ -18,17 +18,23 @@ log.txt  ← گزارش هر ارسال (با لینک)
 customers.csv
 ```
 
-## ۱. سرور (روی همان سرور سایت kianbehsaz)
+## ۱. سرور (همان سرور سایت kiyanbehsaz.com)
 
-1. در کلادفلر یک رکورد DNS برای `invoice` بسازید (Proxied، مثل دامنه‌ی اصلی).
-2. پوشه‌ی `server/` را در ریپو kianbehsaz به مسیر `proforma-link/server/` کپی کنید.
-3. `server/.env.example` را به `.env` کپی و پر کنید:
-   - `UPLOAD_KEY`: یک کلید تصادفی بلند (`openssl rand -hex 32`). همین را در اسکریپت ویندوز هم می‌گذارید.
-   - `SMS_USERNAME`، `SMS_PASSWORD`، `SMS_SENDER`: همان مقادیر پنل واید در سامانه‌ی فیش حقوقی.
-   - برای آزمایش بدون فرستادن پیامک: `SMS_MODE=dry-run` (متن پیامک فقط در `events.log` ثبت می‌شود).
-4. سرویس `invoice` را از `deploy/docker-compose.invoice.yml` به `docker-compose.yml` اضافه کنید.
-5. بلوک‌های `deploy/nginx-invoice.conf` را به `deploy/nginx/kianbehsaz.conf` اضافه کنید. گواهی SSL باید `invoice.kiyanbehsaz.com` را پوشش دهد (گواهی Origin کلادفلر برای `*.kiyanbehsaz.com` کافی است).
-6. `docker compose up -d --build`، سپس `https://invoice.kiyanbehsaz.com/health` باید `{"ok":true}` بدهد.
+سرور: Ubuntu با nginx، Node.js 22 و certbot. با root این را اجرا کنید:
+
+```
+curl -fsSL https://raw.githubusercontent.com/ferya3/test/claude/project-thread-y9j6qc/proforma-link/deploy/setup-server.sh -o /tmp/invoice-setup.sh && bash /tmp/invoice-setup.sh
+```
+
+اسکریپت [`deploy/setup-server.sh`](deploy/setup-server.sh) این کارها را می‌کند و اجرای دوباره‌اش امن است:
+- `server.mjs` را در `/opt/proforma-invoice` می‌گذارد و سرویس systemd `proforma-invoice` را با کاربر محدود `proforma` روی پورت ۳۱۰۰ اجرا می‌کند.
+- تنظیمات را در `/etc/proforma-invoice.env` می‌سازد (کلید آپلود تصادفی، پیامک در حالت `dry-run`).
+- سایت nginx `invoice.kiyanbehsaz.com` را اضافه می‌کند و با certbot گواهی SSL می‌گیرد. به سایت‌های دیگر دست نمی‌زند.
+- در پایان کلید آپلود را چاپ می‌کند.
+
+ارسال واقعی پیامک: در `/etc/proforma-invoice.env` مقدار `SMS_MODE=afe` و `SMS_USERNAME`، `SMS_PASSWORD`، `SMS_SENDER` (همان مقادیر پنل واید در سامانه‌ی فیش حقوقی) را بگذارید و `systemctl restart proforma-invoice` بزنید.
+
+دیدن لاگ: `tail -f /var/lib/proforma-invoice/events.log` و `journalctl -u proforma-invoice`
 
 تست‌ها: `cd server && node --test`
 
