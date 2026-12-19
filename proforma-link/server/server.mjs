@@ -32,8 +32,11 @@ export function loadConfig(env = process.env) {
     smsUsername: env.SMS_USERNAME || '',
     smsPassword: env.SMS_PASSWORD || '',
     smsSender: env.SMS_SENDER || '',
-    smsTemplate: env.SMS_TEMPLATE ||
-      '{name} عزیز\nپیش‌فاکتور شما از {company} آماده است:\n{url}\nاعتبار لینک تا {expires}',
+    // لینک در خط جدا و با خط خالی قبل و بعد، تا گوشی آن را قابل کلیک تشخیص دهد.
+    // در فایل env می‌شود \n نوشت تا خط جدید شود.
+    smsTemplate: (env.SMS_TEMPLATE ||
+      '{name} عزیز\nپیش‌فاکتور شما از {company} آماده است:\n\n{url}\n\nاعتبار لینک تا {expires}\nلغو 11')
+      .replaceAll('\\n', '\n'),
     viewsPerMinute: Number(env.VIEWS_PER_MINUTE || 30),
   };
   if (cfg.uploadKey.length < 32) {

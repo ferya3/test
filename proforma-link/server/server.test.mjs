@@ -139,3 +139,23 @@ test('LINK_UNTIL=day-end expires the link and file at the end of the Tehran day'
     assert.equal(await s.app.cleanup(), 1);
   } finally { await s.close(); }
 });
+
+test('SMS text puts the link on its own line and ends with the opt-out', async () => {
+  let sent;
+  const fakeFetch = async (url) => { sent = new URL(url).searchParams.get('SMS'); return new Response('Send Successfully'); };
+  const s = await start({ SMS_MODE: 'afe', SMS_USERNAME: 'u', SMS_PASSWORD: 'p', SMS_SENDER: '1000' }, { fetchImpl: fakeFetch });
+  try {
+    const j = await (await upload(s.base)).json();
+    const lines = sent.split('\n');
+    assert.ok(lines.includes(j.url));
+    const i = lines.indexOf(j.url);
+    assert.equal(lines[i - 1], '');
+    assert.equal(lines[i + 1], '');
+    assert.equal(lines.at(-1), 'لغو 11');
+  } finally { await s.close(); }
+});
+
+test('SMS_TEMPLATE from an env file turns \\n into new lines', () => {
+  const cfg = loadConfig({ UPLOAD_KEY: KEY, SMS_MODE: 'dry-run', SMS_TEMPLATE: 'a\\n{url}\\nلغو 11' });
+  assert.equal(cfg.smsTemplate, 'a\n{url}\nلغو 11');
+});
