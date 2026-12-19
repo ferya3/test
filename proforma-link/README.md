@@ -1,0 +1,71 @@
+# ارسال لینک پیش‌فاکتور با پیامک (invoice.kianbehsaz.com)
+
+حسابدار پیش‌فاکتور را در راهکاران صادر می‌کند و PDF آن را با نام مشتری (مثلاً `شاکر.pdf`) در پوشه‌ی `outbox` ذخیره می‌کند. بقیه‌ی کار خودکار است:
+
+1. اسکریپت `agent/send-proformas.ps1` روی کامپیوتر حسابداری هر ۵ دقیقه پوشه را نگاه می‌کند.
+2. شماره‌ی موبایل را با نام مشتری از `customers.csv` پیدا می‌کند.
+3. فایل را با HTTPS و کلید محرمانه به `invoice.kianbehsaz.com` می‌فرستد.
+4. سرور یک لینک تصادفی ۷ روزه می‌سازد و آن را با پیامک واید برای مشتری می‌فرستد.
+5. مشتری لینک را باز می‌کند و PDF را می‌بیند یا دانلود می‌کند. بعد از ۷ روز لینک از کار می‌افتد و فایل پاک می‌شود.
+
+راهکاران و شبکه‌ی داخلی هیچ پورت باز رو به اینترنت ندارند. کامپیوتر حسابداری فقط به بیرون وصل می‌شود.
+
+```
+outbox/  ← حسابدار PDF را اینجا می‌گذارد
+sent/    ← ارسال‌شده‌ها
+error/   ← نام پیدا نشد، نام تکراری بود، شماره نداشت یا سرور رد کرد
+log.txt  ← گزارش هر ارسال (با لینک)
+customers.csv
+```
+
+## ۱. سرور (روی همان سرور سایت kianbehsaz)
+
+1. در کلادفلر یک رکورد DNS برای `invoice` بسازید (Proxied، مثل دامنه‌ی اصلی).
+2. پوشه‌ی `server/` را در ریپو kianbehsaz به مسیر `proforma-link/server/` کپی کنید.
+3. `server/.env.example` را به `.env` کپی و پر کنید:
+   - `UPLOAD_KEY`: یک کلید تصادفی بلند (`openssl rand -hex 32`). همین را در اسکریپت ویندوز هم می‌گذارید.
+   - `SMS_USERNAME`، `SMS_PASSWORD`، `SMS_SENDER`: همان مقادیر پنل واید در سامانه‌ی فیش حقوقی.
+   - برای آزمایش بدون فرستادن پیامک: `SMS_MODE=dry-run` (متن پیامک فقط در `events.log` ثبت می‌شود).
+4. سرویس `invoice` را از `deploy/docker-compose.invoice.yml` به `docker-compose.yml` اضافه کنید.
+5. بلوک‌های `deploy/nginx-invoice.conf` را به `deploy/nginx/kianbehsaz.conf` اضافه کنید. گواهی SSL باید `invoice.kianbehsaz.com` را پوشش دهد (گواهی Origin کلادفلر برای `*.kianbehsaz.com` کافی است).
+6. `docker compose up -d --build`، سپس `https://invoice.kianbehsaz.com/health` باید `{"ok":true}` بدهد.
+
+تست‌ها: `cd server && node --test`
+
+## ۲. کامپیوتر حسابداری (ویندوز)
+
+1. یک پوشه بسازید، مثلاً `D:\Proforma`، و پوشه‌ی `agent` را در آن کپی کنید.
+2. `config.example.json` را به `config.json` تغییر نام دهید و `Folder` و `UploadKey` را پر کنید.
+3. از راهکاران فهرست طرف‌حساب‌ها را با دو ستون **نام** و **موبایل** به اکسل بگیرید و با **Save As → CSV UTF-8** در `D:\Proforma\customers.csv` ذخیره کنید (نمونه: `customers.example.csv`). نام در این فایل باید دقیقاً همان نامی باشد که روی PDF می‌گذارید.
+4. یک بار دستی اجرا کنید:
+   ```
+   powershell -ExecutionPolicy Bypass -File D:\Proforma\agent\send-proformas.ps1
+   ```
+5. زمان‌بندی هر ۵ دقیقه (یک بار در PowerShell با دسترسی Administrator):
+   ```
+   $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File D:\Proforma\agent\send-proformas.ps1'
+   $t = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
+   Register-ScheduledTask -TaskName 'ارسال پیش‌فاکتور' -Action $a -Trigger $t -Description 'outbox → invoice.kianbehsaz.com'
+   ```
+
+## رفتار در خطا
+
+| وضعیت | چه می‌شود |
+| --- | --- |
+| نام فایل در `customers.csv` نیست | فایل به `error` با پسوند `_not-found` می‌رود، پیامکی نمی‌رود |
+| دو ردیف با یک نام و شماره‌های متفاوت | `_duplicate`؛ نام فایل یا CSV را دقیق‌تر کنید |
+| اینترنت یا سرور قطع است | فایل در `outbox` می‌ماند و دفعه‌ی بعد دوباره تلاش می‌شود |
+| پنل پیامک خطا داد | لینک ساخته نمی‌ماند و فایل به `error` با پسوند `_http502` می‌رود |
+| فایل کمتر از ۲۰ ثانیه پیش ذخیره شده | دفعه‌ی بعد برداشته می‌شود (تا ذخیره کامل شود) |
+
+برای ارسال دوباره، فایل را از `error` به `outbox` برگردانید (پسوند اضافه‌شده را از نام پاک کنید).
+
+نام‌ها پیش از مقایسه یکدست می‌شوند: «ي/ك» عربی به «ی/ک» فارسی، نیم‌فاصله به فاصله و فاصله‌های اضافه حذف می‌شوند.
+
+## امنیت
+
+- لینک یک توکن تصادفی ۲۵۶ بیتی است و قابل حدس نیست. بعد از ۷ روز (`LINK_DAYS`) منقضی و پاک می‌شود.
+- آپلود فقط با `UPLOAD_KEY` ممکن است. اگر IP ثابت اینترنت شرکت را دارید، در nginx آپلود را به همان IP محدود کنید.
+- صفحه‌ها `noindex` هستند و موتورهای جستجو آن‌ها را نمی‌بینند. تعداد بازدید هر IP محدود است.
+- لغو یک لینک پیش از انقضا: `POST /api/revoke/<token>` با همان کلید.
+- گزارش آپلود، پیامک و پاک‌سازی در `/data/events.log` روی سرور ثبت می‌شود. تعداد بازدید و زمان اولین بازدید در فایل json هر پیش‌فاکتور است.
