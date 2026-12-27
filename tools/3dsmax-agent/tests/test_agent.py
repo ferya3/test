@@ -2,14 +2,18 @@
 import io
 import json
 import os
+import queue
 import sys
+import tempfile
+import threading
 import unittest
 import urllib.error
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.modules.setdefault("pymxs", mock.MagicMock())
-from max_agent import agent, api, max_tools  # noqa: E402
+import claude_bridge  # noqa: E402
+from max_agent import agent, api, link, max_tools  # noqa: E402
 
 
 def reply(stop, *content):
@@ -88,6 +92,74 @@ class ToolsTest(unittest.TestCase):
             for got, want in zip(cross, b):
                 self.assertAlmostEqual(got, want)
             self.assertGreater(u[2], 0)
+
+
+class ClaudeDesktopTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+        self.link_file = os.path.join(self.folder, "sub", "link.json")
+
+    def talk(self, *messages):
+        out = io.BytesIO()
+        claude_bridge.serve(self.link_file, io.BytesIO(b"".join(json.dumps(m).encode() + b"\n" for m in messages)), out)
+        return [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def tool(self, name, **args):
+        return self.talk({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                          "params": {"name": name, "arguments": args}})[0]["result"]
+
+    def test_handshake(self):
+        replies = self.talk({"id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+                            {"method": "notifications/initialized"},
+                            {"id": 1, "method": "tools/list"}, {"id": 2, "method": "resources/list"})
+        self.assertEqual([r["id"] for r in replies], [0, 1, 2])
+        self.assertEqual(len(replies[1]["result"]["tools"]), 3)
+        self.assertIn("error", replies[2])
+
+    def test_max_closed(self):
+        self.assertTrue(self.tool("get_scene_info")["isError"])
+
+    def test_calls_reach_max_and_need_the_token(self):
+        server = link.Link(self.link_file)
+        self.addCleanup(server.server.server_close)
+        self.addCleanup(server.server.shutdown)
+        image = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AA"}}]
+
+        def main_thread():
+            for content in ("سلام", image):
+                server.calls.get(timeout=5)[2].put((content, False))
+        threading.Thread(target=main_thread, daemon=True).start()
+        scene = self.tool("get_scene_info")["content"]
+        self.assertEqual(scene[0]["text"], "سلام")
+        self.assertIn("Modelling guide", scene[1]["text"])
+        self.assertEqual(self.tool("capture_viewport", view="top")["content"],
+                         [{"type": "image", "data": "AA", "mimeType": "image/png"}])
+        with open(self.link_file) as f:
+            stolen = json.load(f)
+        with open(self.link_file, "w") as f:
+            json.dump(dict(stolen, token="wrong"), f)
+        self.assertTrue(self.tool("run_maxscript", code="x", purpose="p")["isError"])
+        with self.assertRaises(queue.Empty):
+            server.calls.get_nowait()
+
+    def test_register_keeps_other_settings(self):
+        path = os.path.join(self.folder, "claude_desktop_config.json")
+        with open(path, "w") as f:
+            json.dump({"theme": "dark", "mcpServers": {"other": {"command": "x"}}}, f)
+        link.register(self.folder, "py", "bridge", "link")
+        with open(path) as f:
+            config = json.load(f)
+        self.assertEqual(config["theme"], "dark")
+        self.assertEqual(config["mcpServers"], {"other": {"command": "x"},
+                                                "3ds-max": {"command": "py", "args": ["bridge", "link"]}})
+        with open(path, "w") as f:
+            f.write("{broken")
+        with self.assertRaises(ValueError):
+            link.register(self.folder, "py", "bridge", "link")
+        with open(path) as f:
+            self.assertEqual(f.read(), "{broken")
 
 
 if __name__ == "__main__":

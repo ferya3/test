@@ -1,9 +1,11 @@
 """The chat panel docked inside 3ds Max."""
 import base64
+import glob
 import html
 import json
 import os
 import queue
+import sys
 import threading
 
 try:
@@ -14,14 +16,18 @@ except ImportError:
 import pymxs
 import qtmax
 
-from . import api, max_tools
+from . import api, link, max_tools
 from .agent import Agent
 
 rt = pymxs.runtime
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "MaxAgent", "config.json")
 
-WELCOME = """سلام! بنویسید چه چیزی بسازم. هر چه ابعاد، جنس و سبک را دقیق‌تر بگویید نتیجه بهتر است. مثلاً:
+WELCOME = """سلام! دو راه برای کار با من هست:
+۱) بدون کلید API: دکمهٔ «اتصال به Claude Desktop» را بزنید و پرامپت را در برنامهٔ Claude بنویسید. این پنجره باید باز بماند.
+۲) با کلید API: پرامپت را همین پایین بنویسید.
+
+هر چه ابعاد، جنس و سبک را دقیق‌تر بگویید نتیجه بهتر است. مثلاً:
 • یک میز ناهارخوری چوبی گرد به قطر ۱۲۰ سانت با چهار صندلی مدرن بساز
 • یک آباژور رومیزی با پایهٔ برنجی و کلاهک پارچه‌ای
 • پایه‌های میز را نازک‌تر کن و رنگش را گردویی کن
@@ -44,6 +50,13 @@ def save_config(config):
     os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
     with open(CONFIG, "w", encoding="utf-8") as f:
         json.dump(config, f)
+
+
+def max_python():
+    """The python.exe that ships with 3ds Max (sys.executable is 3dsmax.exe here)."""
+    root = str(rt.getDir(rt.Name("maxroot")))
+    candidates = [os.path.join(sys.prefix, "python.exe")] + sorted(glob.glob(os.path.join(root, "Python*", "python.exe")))
+    return next((c for c in candidates if os.path.isfile(c)), None)
 
 
 def startup_file():
@@ -95,6 +108,10 @@ class Panel(QtWidgets.QDockWidget):
         self.new_button = QtWidgets.QPushButton("گفتگوی جدید", clicked=lambda: self.new_chat())
         layout.addLayout(self.row(self.model, self.key_button, self.new_button))
 
+        self.connect_button = QtWidgets.QPushButton(
+            "اتصال به Claude Desktop (بدون کلید API)", clicked=lambda: self.connect_claude())
+        layout.addWidget(self.connect_button)
+
         self.log = QtWidgets.QTextBrowser()
         layout.addWidget(self.log, 1)
 
@@ -122,6 +139,16 @@ class Panel(QtWidgets.QDockWidget):
         self.change_model()
         self.set_busy(False)
         self.show_message("agent", WELCOME)
+
+        self.link = None
+        try:
+            self.link = link.Link()
+        except OSError as e:
+            self.show_message("error", "اتصال Claude Desktop فعال نشد: %s" % e)
+        else:
+            self.link_timer = QtCore.QTimer(self)
+            self.link_timer.timeout.connect(self.serve_claude)
+            self.link_timer.start(100)
 
     @staticmethod
     def row(*widgets):
@@ -197,6 +224,41 @@ class Panel(QtWidgets.QDockWidget):
         except OSError as e:
             self.show_message("error", "نشد: %s" % e)
 
+    # --- Claude Desktop
+
+    def connect_claude(self):
+        folders, python = link.claude_folders(), max_python()
+        if not folders:
+            self.show_message("error", "برنامهٔ Claude Desktop پیدا نشد. از claude.ai/download نصبش کنید، یک بار بازش "
+                                       "کنید و وارد حسابتان شوید، بعد دوباره این دکمه را بزنید.")
+            return
+        if not python:
+            self.show_message("error", "فایل python.exe در پوشهٔ 3ds Max پیدا نشد.")
+            return
+        try:
+            for folder in folders:
+                link.register(folder, python, os.path.join(ROOT, "claude_bridge.py"))
+        except (OSError, ValueError) as e:
+            self.show_message("error", "تنظیم Claude Desktop انجام نشد: %s" % e)
+            return
+        self.show_message("agent", "تنظیم شد. حالا:\n"
+                          "۱) Claude Desktop را کامل ببندید: کنار ساعت ویندوز روی آیکونش راست‌کلیک کنید و Quit را بزنید.\n"
+                          "۲) دوباره بازش کنید و در یک گفتگوی جدید بنویسید: «در 3ds Max یک میز گرد چوبی بساز».\n"
+                          "۳) وقتی اجازهٔ استفاده از ابزار خواست، تأیید کنید.\n"
+                          "جای پوشهٔ ایجنت را عوض نکنید؛ اگر عوض شد دوباره این دکمه را بزنید.")
+
+    def serve_claude(self):
+        # Main thread, like poll(): one queued call per tick keeps 3ds Max responsive.
+        try:
+            name, args, answer = self.link.calls.get_nowait()
+        except queue.Empty:
+            return
+        result = ("The panel failed to run this tool.", True)
+        try:
+            result = self.agent.call_tool(name, args)
+        finally:
+            answer.put(result)
+
     # --- conversation
 
     def pick_photo(self):
@@ -232,7 +294,8 @@ class Panel(QtWidgets.QDockWidget):
         if self.busy or not text:
             return
         if not self.api_key() and not self.ask_key():
-            self.show_message("error", "برای شروع به کلید API نیاز است.")
+            self.show_message("error", "نوشتن پرامپت در این پنجره کلید API می‌خواهد. بدون کلید، دکمهٔ «اتصال به "
+                                       "Claude Desktop» را بزنید و پرامپت را در برنامهٔ Claude بنویسید.")
             return
         self.prompt.clear()
         self.show_message("user", text + ("\n[عکس پیوست شد]" if self.photo else ""))

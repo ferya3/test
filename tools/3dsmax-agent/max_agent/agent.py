@@ -144,13 +144,14 @@ class Agent(object):
         for block in content:
             if block.get("type") != "tool_use":
                 continue
-            result, is_error = self._run(block["name"], block.get("input"))
+            result, is_error = self.call_tool(block["name"], block.get("input"))
             results.append({"type": "tool_result", "tool_use_id": block["id"],
                             "content": result, "is_error": is_error})
         self.messages.append({"role": "user", "content": results})
         return self._may_continue()
 
-    def _run(self, name, args):
+    def call_tool(self, name, args):
+        """Validate and run one tool call; also used for calls from Claude Desktop."""
         schema = next((t["input_schema"] for t in TOOLS if t["name"] == name), None)
         if schema is None:
             return "Unknown tool: %s" % name, True
