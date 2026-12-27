@@ -115,6 +115,10 @@ class Panel(QtWidgets.QDockWidget):
         layout.addWidget(self.connect_button)
         layout.addLayout(self.row(self.folder_button, self.test_button))
 
+        if max_tools.max_year() - 3 <= max_tools.NEWEST_ACCEPTED:
+            self.lower_button = QtWidgets.QPushButton("کاهش نسخهٔ بستهٔ فروش برای 3dsky", clicked=lambda: self.lower_version())
+            layout.addWidget(self.lower_button)
+
         self.log = QtWidgets.QTextBrowser()
         layout.addWidget(self.log, 1)
 
@@ -233,6 +237,23 @@ class Panel(QtWidgets.QDockWidget):
             os.startfile(max_tools.HOME)
         except OSError as e:
             self.show_message("error", "پوشه باز نشد: %s" % e)
+
+    def lower_version(self):
+        if self.busy or self.in_tool or not rt.checkForSave():
+            return
+        folder = QtWidgets.QFileDialog.getExistingDirectory(self, "پوشهٔ بستهٔ فروش", max_tools.EXPORTS)
+        if not folder:
+            return
+        self.in_tool = True
+        try:
+            year = max_tools.lower_version(folder)
+        except (max_tools.ToolError, OSError) as e:
+            self.show_message("error", "نسخه پایین نیامد: %s" % e)
+        else:
+            self.show_message("agent", "بسته برای 3ds Max %d ذخیره شد و ZIP به‌روز است. همین حالا مدل باز است؛ قبل از "
+                                       "آپلود متریال‌ها و ظاهرش را نگاه کنید." % year)
+        finally:
+            self.in_tool = False
 
     def self_test(self):
         if self.busy or self.in_tool:
@@ -391,6 +412,8 @@ def show():
         main.addDockWidget(QtCore.Qt.RightDockWidgetArea, _panel)
         _panel.setFloating(True)
         _panel.resize(430, 680)
+    elif _panel.link:
+        _panel.link.announce()  # another 3ds Max may have taken over in the meantime
     _panel.show()
     _panel.raise_()
     return _panel

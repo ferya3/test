@@ -22,6 +22,8 @@ MAX_RESULT = 6000
 STUDIO = "studio_"
 PREVIEW_SIZE = 1500
 ARCHIVE_LIMIT_MB = 200
+# 3dsky rejects .max files saved for 3ds Max 2023 or later (an older page says 2022 or later).
+NEWEST_ACCEPTED = 2021
 
 HOME = os.path.join(os.path.expanduser("~"), "MaxAgent")
 TEXTURES = os.path.join(HOME, "Textures")
@@ -456,12 +458,35 @@ def check_model(args):
     return json.dumps(quality.review(_collect()), ensure_ascii=False)
 
 
-SAVE = """(
+# Only saveMaxFile can write an older format, and it writes the whole scene. So the scene is put on
+# hold, stripped to the model, saved, and fetched back, whatever happens in between.
+SAVE_MAX = """(
+    if (holdMaxFile()) == false do throw "Could not hold the scene."
+    local failure = undefined
+    try (
+        local keep = %(nodes)s
+        delete (for o in objects where (findItem keep o) == 0 collect o)
+        if (saveMaxFile %(max)s saveAsVersion:%(year)d useNewFile:false clearNeedSaveFlag:false quiet:true) == false do
+            throw "3ds Max could not save the file."
+    ) catch (failure = getCurrentException())
+    fetchMaxFile quiet:true
+    if failure != undefined do throw failure
+    true
+)"""
+
+# FBX 2014, quads kept: 3dsky checks the FBX in 3ds Max 2014.
+SAVE_FBX = """(
     local nodes = %(nodes)s
-    saveNodes nodes %(max)s quiet:true
     local oldSelection = selection as array
     local fbx = "ok"
     try (
+        pluginManager.loadClass FbxExporter
+        FBXExporterSetParam "FileVersion" "FBX201400"
+        FBXExporterSetParam "Triangulate" false
+        FBXExporterSetParam "SmoothingGroups" true
+        FBXExporterSetParam "Animation" false
+        FBXExporterSetParam "Cameras" false
+        FBXExporterSetParam "Lights" false
         select nodes
         exportFile %(fbx)s #noPrompt selectedOnly:true using:FBXEXP
     ) catch (fbx = getCurrentException())
@@ -469,6 +494,50 @@ SAVE = """(
     if oldSelection.count > 0 do select oldSelection
     fbx
 )"""
+
+
+def max_year():
+    return int(rt.maxVersion()[0]) // 1000 + 1998
+
+
+def _save_model(nodes, max_file, fbx_file):
+    """Write both files; returns "ok" or why the FBX failed. Node references are stale afterwards."""
+    fbx = str(_execute(SAVE_FBX % {"nodes": _mxs_nodes(nodes), "fbx": _mxs_string(fbx_file)}))
+    _execute(SAVE_MAX % {"nodes": _mxs_nodes(nodes), "max": _mxs_string(max_file), "year": max_year() - 3})
+    if not os.path.isfile(max_file):
+        raise ToolError("3ds Max did not write the .max file.")
+    return "ok" if fbx == "ok" and os.path.isfile(fbx_file) else fbx
+
+
+def _zip(content, archive):
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(os.listdir(content)):
+            z.write(os.path.join(content, f), f)
+
+
+def lower_version(folder):
+    """Re-save an exported package for the oldest 3ds Max this one can write. Replaces the open scene."""
+    name = os.path.basename(os.path.normpath(folder))
+    packages = [d for d in (name, re.sub(r"_v\d+$", "", name)) if os.path.isfile(os.path.join(folder, d, d + ".max"))]
+    if not packages:
+        raise ToolError("not a package: " + folder)
+    content = os.path.join(folder, packages[0])
+    max_file = os.path.join(content, packages[0] + ".max")
+    lowered = os.path.join(folder, packages[0] + "_lower.max")
+    year = max_year() - 3
+    _execute("""(
+        if (loadMaxFile %s useFileUnits:true quiet:true) == false do throw "The file could not be opened."
+        if objects.count == 0 do throw "The file is empty."
+        for o in objects where o.material == undefined or (matchPattern ((classOf o.material) as string) pattern:"*missing*") do
+            throw ("Material lost on " + o.name + ". Is the same renderer installed in this 3ds Max?")
+        if (saveMaxFile %s saveAsVersion:%d useNewFile:false quiet:true) == false do throw "The file could not be saved."
+        true
+    )""" % (_mxs_string(max_file), _mxs_string(lowered), year))
+    if not os.path.isfile(lowered):
+        raise ToolError("3ds Max did not write the file.")
+    os.replace(lowered, max_file)
+    _zip(content, os.path.join(folder, packages[0] + ".zip"))
+    return year
 
 
 def export_package(args):
@@ -496,29 +565,29 @@ def export_package(args):
     content = os.path.join(folder, name)
     os.makedirs(content)
     max_file = os.path.join(content, name + ".max")
-    fbx = str(_execute(SAVE % {"nodes": _mxs_nodes(nodes), "max": _mxs_string(max_file),
-                               "fbx": _mxs_string(os.path.join(content, name + ".fbx"))}))
-    if not os.path.isfile(max_file):
-        raise ToolError("3ds Max did not write the .max file.")
+    fbx = _save_model(nodes, max_file, os.path.join(content, name + ".fbx"))
     # Beside the .max file, because that is where 3ds Max looks when a stored texture path is gone.
     for source in textures.values():
         shutil.copy2(source, content)
     archive = os.path.join(folder, name + ".zip")
-    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
-        for f in sorted(os.listdir(content)):
-            z.write(os.path.join(content, f), f)
+    _zip(content, archive)
     for i, preview in enumerate(previews, 1):
         shutil.copy2(preview, os.path.join(folder, "preview_%d.jpg" % i))
     with open(os.path.join(folder, "description.txt"), "w", encoding="utf-8-sig") as f:
         f.write(args["description"])
     size = os.path.getsize(archive) / 1048576.0
     notes = list(report["warnings"])
-    if fbx != "ok" or not os.path.isfile(os.path.join(content, name + ".fbx")):
+    year = max_year() - 3
+    if year > NEWEST_ACCEPTED:
+        notes.append("The .max file is saved for 3ds Max %d, the oldest this version can write, but 3dsky rejects files "
+                     "saved for 2023 or later. Tell the user the last step: open 3ds Max 2024, start the agent there, "
+                     "press the version button and pick this folder; it is then re-saved for 2021." % year)
+    if fbx != "ok":
         notes.append("The FBX copy was not written: %s" % fbx)
     if size > ARCHIVE_LIMIT_MB:
         notes.append("The archive is over 3dsky's %d MB limit." % ARCHIVE_LIMIT_MB)
     return json.dumps({"folder": folder, "archive_mb": round(size, 1), "textures": len(textures),
-                       "remaining_warnings": notes}, ensure_ascii=False)
+                       "max_file_version": year, "remaining_warnings": notes}, ensure_ascii=False)
 
 
 # --- self-test
@@ -568,15 +637,16 @@ def self_test():
         folder = tempfile.mkdtemp(prefix="max_agent_")
         try:
             files = [os.path.join(folder, "test" + ext) for ext in (".max", ".fbx")]
-            fbx = _execute(SAVE % {"nodes": _mxs_nodes(_model_nodes()), "max": _mxs_string(files[0]),
-                                   "fbx": _mxs_string(files[1])})
-            absent = [os.path.basename(f) for f in files if not os.path.isfile(f)]
-            if absent:
-                raise ToolError("not written: %s (%s)" % (", ".join(absent), fbx))
+            fbx = _save_model(_model_nodes(), files[0], files[1])
+            if len(rt.objects) != 1:
+                raise ToolError("the scene did not come back after saving")
+            if fbx != "ok":
+                raise ToolError("FBX: " + fbx)
+            return "saved for 3ds Max %d" % (max_year() - 3)
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
-    step("scene info", lambda: "3ds Max %s, %s" % (rt.maxVersion()[0], json.loads(call("get_scene_info", {}))["current_renderer"]))
+    step("scene info", lambda: "3ds Max %d, %s" % (max_year(), json.loads(call("get_scene_info", {}))["current_renderer"]))
     step("build", build)
     step("rollback", rollback)
     step("viewport", lambda: picture("capture_viewport", {"view": "perspective"}))

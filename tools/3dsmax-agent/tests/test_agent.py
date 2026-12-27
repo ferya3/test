@@ -170,8 +170,8 @@ class ToolsTest(unittest.TestCase):
 
     def test_maxscript_templates_are_balanced(self):
         fill = dict.fromkeys(("helpers", "view", "nodes", "path", "edges", "fov", "axes", "position", "output", "max", "fbx"), "")
-        for template in (max_tools.CAPTURE, max_tools.RENDER, max_tools.MEASURE, max_tools.SAVE):
-            text = template % dict(fill, helpers=max_tools.SAVE_SMALL, size=1)
+        for template in (max_tools.CAPTURE, max_tools.RENDER, max_tools.MEASURE, max_tools.SAVE_MAX, max_tools.SAVE_FBX):
+            text = template % dict(fill, helpers=max_tools.SAVE_SMALL, size=1, year=1)
             self.assertEqual(text.count("("), text.count(")"))
 
     def test_orbit_axes_are_right_handed(self):
@@ -303,6 +303,7 @@ class ExportTest(unittest.TestCase):
             os.makedirs(path)
             self.patch(max_tools, name, path)
         self.scene = scene(part(), part(**LEG))
+        self.patch(max_tools.rt, "maxVersion", lambda: [29000])
         self.patch(max_tools, "_collect", lambda: self.scene)
         self.patch(max_tools, "_model_nodes", lambda: ["node"])
         self.patch(max_tools, "_mxs_nodes", lambda nodes: "NODES")
@@ -329,10 +330,29 @@ class ExportTest(unittest.TestCase):
             result, is_error = max_tools.run("export_package", self.args)
             self.assertFalse(is_error, result)
             folder = json.loads(result)["folder"]
+            self.assertEqual(json.loads(result)["max_file_version"], 2024)
+            self.assertIn("open 3ds Max 2024", result)
             self.assertEqual(os.path.basename(folder), expected)
         with zipfile.ZipFile(os.path.join(folder, "Oak_table.zip")) as z:
             self.assertEqual(sorted(z.namelist()), ["Oak_table.fbx", "Oak_table.max", "oak.jpg"])
         self.assertTrue(os.path.exists(os.path.join(folder, "preview_3.jpg")))
+
+    def test_lower_version_updates_the_zip(self):
+        max_tools.run("export_package", self.args)
+        folder = json.loads(max_tools.run("export_package", self.args)[0])["folder"]
+
+        def resave(code):
+            self.assertIn("saveAsVersion:2021", code)
+            with open(os.path.join(folder, "Oak_table_lower.max"), "w") as f:
+                f.write("2021")
+        with mock.patch.object(max_tools, "_execute", resave), \
+                mock.patch.object(max_tools.rt, "maxVersion", lambda: [26000]):
+            self.assertEqual(max_tools.lower_version(folder), 2021)
+        with zipfile.ZipFile(os.path.join(folder, "Oak_table.zip")) as z:
+            self.assertEqual(z.read("Oak_table.max"), b"2021")
+            self.assertEqual(len(z.namelist()), 3)
+        with self.assertRaises(max_tools.ToolError):
+            max_tools.lower_version(self.dir)
 
     def test_refuses_defects_and_missing_previews(self):
         self.assertTrue(max_tools.run("export_package", dict(self.args, previews=["p1", "p2", "nope"]))[1])

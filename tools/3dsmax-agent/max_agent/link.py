@@ -42,10 +42,16 @@ class Link(object):
             daemon_threads = True
 
         self.server = Server(("127.0.0.1", 0), Handler)
-        os.makedirs(os.path.dirname(link_file), exist_ok=True)
-        with open(link_file, "w", encoding="utf-8") as f:
-            json.dump({"port": self.server.server_address[1], "token": token}, f)
+        self.link_file = link_file
+        self.address = {"port": self.server.server_address[1], "token": token}
+        self.announce()
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def announce(self):
+        """Make this 3ds Max the one Claude Desktop talks to; the last one to call this wins."""
+        os.makedirs(os.path.dirname(self.link_file), exist_ok=True)
+        with open(self.link_file, "w", encoding="utf-8") as f:
+            json.dump(self.address, f)
 
 
 def claude_folders():

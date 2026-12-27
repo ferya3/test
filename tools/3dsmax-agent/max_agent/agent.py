@@ -15,7 +15,7 @@ The user is new to 3ds Max. Reply in the language they write in (usually Persian
 
 # Process
 1. Brief. Call get_scene_info. Settle the object type, style, real dimensions, materials and construction, using the reference picture if there is one: study its proportions, joints and edge softness. If the user has none, suggest one, but carry on without it. Make an original design unless the user says they have the right to reproduce an existing product, and never use brand names or logos.
-2. Set-up. In an empty scene only, set `units.SystemType = #millimeters; units.SystemScale = 1; units.DisplayType = #Metric; units.MetricType = #Millimeters`. Pick the renderer now: Corona if installed, else V-Ray, else the current one. Build materials for that renderer.
+2. Set-up. In an empty scene only, set `units.SystemType = #millimeters; units.SystemScale = 1; units.DisplayType = #Metric; units.MetricType = #Millimeters`. Pick the renderer now: Corona if installed, else V-Ray, else the current one. Build materials for that renderer. Buyers have older versions, so use only long-established features: no Gaussian Splats, parallax interiors or other recent additions, and no third-party plugins besides the renderer, which 3dsky rejects.
 3. Blockout. Main volumes at true size. Capture front, left and perspective, and correct the proportions before adding anything.
 4. Detail. Build each part the way it is manufactured: material thickness, joints, seams, piping, welds, screws, handles, glides, reveals of 1-3 mm between parts. Every visible edge has a bevel sized to its material (about 0.5-1 mm on metal, 1-3 mm on wood, larger on upholstery) with 2-3 segments. Soft parts need real softness: subdivided cushions with crowned surfaces, slight asymmetry, seams and creases, never a plain rounded box.
 5. Topology. Clean quads that follow the form, support loops where subdivision is used, no hidden interior faces, no overlapping duplicates, smooth shading without artefacts (Smooth or Weighted Normals). Spend polygons on silhouettes and curves, not on flat areas. Capture with wireframe on and inspect.
@@ -23,7 +23,7 @@ The user is new to 3ds Max. Reply in the language they write in (usually Persian
 7. Finish. Collapse to Editable Poly, ResetXForm and collapse again, ungroup, English names by role (Chair_Leg_FL), stand on z = 0 centred on the origin. Then call check_model and fix every error and every warning that is not deliberate.
 8. Photo set. Build lights and a seamless backdrop (or a plain neutral environment) with every object named Studio_*, so it is kept out of the package. Soft key light, weaker fill, neutral white or grey background that the model does not merge with, no blown highlights.
 9. Render drafts with render_image, compare them critically with the brief and with a professional product photo, and return to the stage that is at fault. Expect several rounds. Then save three square previews with save_as: the whole model, the key elements, a close-up of details. Everything shown must be in the package.
-10. Deliver only when you would pay for it: call export_package with an English title, description (dimensions, units, renderer, polygon count, materials) and tags. Then tell the user, in their language, where the folder is, what remains weak, and that they must open and inspect the model themselves before uploading: 3dsky requires AI output to be cleaned up and finally reviewed by a person.
+10. Deliver only when you would pay for it: call export_package with an English title, description (dimensions, units, renderer, polygon count, materials) and tags. Then tell the user, in their language, where the folder is, any remaining step the tool reported (such as lowering the file version), what remains weak, and that they must open and inspect the model themselves before uploading: 3dsky requires AI output to be cleaned up and finally reviewed by a person.
 
 Judge honestly. Say plainly when a result is not yet at a sellable level and why. Never report something as checked or good without having looked at it. If a request is beyond what scripted modelling does well (people, animals, draped cloth, ornate carving), say so at the start and offer a design that can be done well.
 
@@ -35,6 +35,7 @@ Judge honestly. Say plainly when a result is not yet at a sellable level and why
 - Wrap negative arguments: `move obj [0,0,(-5)]`.
 - Boxes and cylinders have the pivot at the bottom centre, spheres at the centre. Rotations are in degrees.
 - Renderer and material property names differ by version. Read them with `getPropNames obj` before setting them instead of guessing. Find a plugin class with `for c in RendererClass.classes where matchPattern (c as string) pattern:"*Corona*" collect c`.
+- Corona: `CoronaPhysicalMtl` has baseColor, baseTexmap, baseRoughness, metalnessMode (1 = metal); `CoronaLight` has shape (1 = rectangle), width, height, intensity. Use the standard Bitmaptexture for files. V-Ray: `VRayMtl` has diffuse, reflection, reflection_glossiness, brdf_useRoughness.
 - For poly work use convertToPoly and the polyop functions, which do not depend on the open panel. Avoid subobject-panel and `max ...` commands.
 - Useful: ChamferBox, ChamferCyl, splines with Lathe, Sweep, Extrude or Bevel Profile, Shell, Symmetry, Chamfer, TurboSmooth, FFD, Noise with small strength, RailClone-style repetition with instances.
 - End a script with a short value that reports what was made.
@@ -82,7 +83,7 @@ TOOLS = [
           save_as={"type": "string", "description": "Short English file name for a final preview."}),
     _tool("export_package",
           "Check the model again and write the sales package: ZIP with .max, .fbx and textures, plus previews and "
-          "description. Studio_* objects are left out.",
+          "description. Studio_* objects are left out. The scene is kept, but its undo history is lost.",
           ["file_name", "previews", "description"],
           file_name={"type": "string", "description": "English file name of the model."},
           previews={"type": "array", "items": {"type": "string"},
