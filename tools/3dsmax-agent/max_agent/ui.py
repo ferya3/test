@@ -1,0 +1,295 @@
+"""The chat panel docked inside 3ds Max."""
+import base64
+import html
+import json
+import os
+import queue
+import threading
+
+try:
+    from PySide6 import QtCore, QtGui, QtWidgets  # 3ds Max 2025+
+except ImportError:
+    from PySide2 import QtCore, QtGui, QtWidgets  # 3ds Max 2021-2024
+
+import pymxs
+import qtmax
+
+from . import api, max_tools
+from .agent import Agent
+
+rt = pymxs.runtime
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CONFIG = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "MaxAgent", "config.json")
+
+WELCOME = """سلام! بنویسید چه چیزی بسازم. هر چه ابعاد، جنس و سبک را دقیق‌تر بگویید نتیجه بهتر است. مثلاً:
+• یک میز ناهارخوری چوبی گرد به قطر ۱۲۰ سانت با چهار صندلی مدرن بساز
+• یک آباژور رومیزی با پایهٔ برنجی و کلاهک پارچه‌ای
+• پایه‌های میز را نازک‌تر کن و رنگش را گردویی کن
+اگر از نتیجه خوشتان نیامد Ctrl+Z هر مرحله را برمی‌گرداند."""
+
+STYLES = {"user": ("شما", "#7db8ff"), "agent": ("ایجنت", "#9fe0a0"),
+          "step": ("", "#a0a0a0"), "error": ("خطا", "#ff9c8a")}
+
+
+def load_config():
+    try:
+        with open(CONFIG, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(config):
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        json.dump(config, f)
+
+
+def startup_file():
+    return os.path.join(str(rt.getDir(rt.Name("userStartupScripts"))), "MaxAgentStartup.ms")
+
+
+class PromptBox(QtWidgets.QPlainTextEdit):
+    submitted = QtCore.Signal()
+
+    # Otherwise 3ds Max treats typed letters as its own keyboard shortcuts.
+    def focusInEvent(self, event):
+        rt.enableAccelerators = False
+        super(PromptBox, self).focusInEvent(event)
+
+    def focusOutEvent(self, event):
+        rt.enableAccelerators = True
+        super(PromptBox, self).focusOutEvent(event)
+
+    def keyPressEvent(self, event):
+        enter = event.key() in (QtCore.Qt.Key_Return, QtCore.Qt.Key_Enter)
+        if enter and not event.modifiers() & QtCore.Qt.ShiftModifier:
+            self.submitted.emit()
+        else:
+            super(PromptBox, self).keyPressEvent(event)
+
+
+class Panel(QtWidgets.QDockWidget):
+    def __init__(self, parent):
+        super(Panel, self).__init__("AI Agent", parent)
+        self.setObjectName("MaxAgentPanel")
+        self.config = load_config()
+        self.agent = Agent(max_tools.run, self.show_message)
+        self.replies = queue.Queue()
+        self.turn = 0  # bumped on stop, so a late reply is recognised and dropped
+        self.busy = False
+        self.photo = None
+
+        body = QtWidgets.QWidget()
+        body.setLayoutDirection(QtCore.Qt.RightToLeft)
+        layout = QtWidgets.QVBoxLayout(body)
+        self.setWidget(body)
+
+        self.model = QtWidgets.QComboBox()
+        for model_id, spec in api.MODELS.items():
+            self.model.addItem(spec[0], model_id)
+        self.model.setCurrentIndex(max(0, self.model.findData(self.config.get("model"))))
+        self.model.currentIndexChanged.connect(self.change_model)
+        self.key_button = QtWidgets.QPushButton("کلید API", clicked=lambda: self.ask_key())
+        self.new_button = QtWidgets.QPushButton("گفتگوی جدید", clicked=lambda: self.new_chat())
+        layout.addLayout(self.row(self.model, self.key_button, self.new_button))
+
+        self.log = QtWidgets.QTextBrowser()
+        layout.addWidget(self.log, 1)
+
+        self.status = QtWidgets.QLabel()
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+
+        self.prompt = PromptBox()
+        self.prompt.setPlaceholderText("\u200fچه بسازم؟ (Enter ارسال، Shift+Enter خط جدید)")
+        self.prompt.setFixedHeight(80)
+        self.prompt.submitted.connect(self.submit)
+        layout.addWidget(self.prompt)
+
+        self.photo_button = QtWidgets.QPushButton("افزودن عکس نمونه", clicked=lambda: self.pick_photo())
+        self.send_button = QtWidgets.QPushButton("بساز", clicked=lambda: self.stop() if self.busy else self.submit())
+        layout.addLayout(self.row(self.photo_button, self.send_button))
+
+        self.autostart = QtWidgets.QCheckBox("با باز شدن \u200e3ds Max\u200f خودکار باز شود")
+        self.autostart.setChecked(os.path.exists(startup_file()))
+        self.autostart.toggled.connect(self.set_autostart)
+        layout.addWidget(self.autostart)
+
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self.poll)
+        self.change_model()
+        self.set_busy(False)
+        self.show_message("agent", WELCOME)
+
+    @staticmethod
+    def row(*widgets):
+        layout = QtWidgets.QHBoxLayout()
+        for w in widgets:
+            layout.addWidget(w)
+        return layout
+
+    # --- display
+
+    def show_message(self, kind, text):
+        title, color = STYLES[kind]
+        body = html.escape(text).replace("\n", "<br>")
+        if title:
+            body = '<b style="color:%s">%s:</b><br>%s' % (color, title, body)
+        else:
+            body = '<span style="color:%s">◂ %s</span>' % (color, body)
+        self.log.append('<p dir="rtl">%s</p>' % body)
+        self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
+        self.log.repaint()  # tools block the main thread, so paint the step before it runs
+
+    def set_busy(self, busy):
+        self.busy = busy
+        self.send_button.setText("توقف" if busy else "بساز")
+        self.model.setEnabled(not busy)
+        self.new_button.setEnabled(not busy)
+        self.photo_button.setEnabled(not busy)
+        self.status.setText("%s  |  هزینهٔ تقریبی این گفتگو: %.3f دلار"
+                            % ("در حال کار..." if busy else "آماده", self.agent.cost))
+        if busy:
+            self.timer.start(100)
+        else:
+            self.timer.stop()
+
+    # --- settings
+
+    def save(self):
+        try:
+            save_config(self.config)
+        except OSError as e:
+            self.show_message("error", "تنظیمات ذخیره نشد: %s" % e)
+
+    def change_model(self, *_):
+        self.agent.model = self.model.currentData()
+        if self.config.get("model") != self.agent.model:
+            self.config["model"] = self.agent.model
+            self.save()
+
+    def api_key(self):
+        return self.config.get("api_key") or os.environ.get("ANTHROPIC_API_KEY")
+
+    def ask_key(self):
+        rt.enableAccelerators = False
+        try:
+            key, ok = QtWidgets.QInputDialog.getText(
+                self, "کلید API", "کلیدی را که از platform.claude.com گرفته‌اید اینجا بچسبانید:",
+                QtWidgets.QLineEdit.Password)
+        finally:
+            rt.enableAccelerators = True
+        if ok and key.strip():
+            self.config["api_key"] = key.strip()
+            self.save()
+        return bool(self.api_key())
+
+    def set_autostart(self, on):
+        try:
+            if on:
+                launcher = os.path.join(ROOT, "START_AGENT.ms").replace("\\", "/")
+                with open(startup_file(), "w", encoding="utf-8-sig") as f:
+                    f.write('if doesFileExist @"%s" do fileIn @"%s"\n' % (launcher, launcher))
+            elif os.path.exists(startup_file()):
+                os.remove(startup_file())
+        except OSError as e:
+            self.show_message("error", "نشد: %s" % e)
+
+    # --- conversation
+
+    def pick_photo(self):
+        if self.photo:
+            self.set_photo(None)
+            return
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "عکس نمونه", "", "Images (*.png *.jpg *.jpeg *.bmp *.webp)")
+        if not path:
+            return
+        image = QtGui.QImage(path)
+        if image.isNull():
+            self.show_message("error", "این عکس باز نشد.")
+            return
+        if max(image.width(), image.height()) > 1568:
+            image = image.scaled(1568, 1568, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+        buffer = QtCore.QBuffer()
+        buffer.open(QtCore.QIODevice.WriteOnly)
+        image.save(buffer, "JPG", 88)
+        self.set_photo(base64.b64encode(bytes(buffer.data())).decode("ascii"))
+
+    def set_photo(self, data):
+        self.photo = data
+        self.photo_button.setText("حذف عکس" if data else "افزودن عکس نمونه")
+
+    def new_chat(self):
+        self.agent.reset()
+        self.log.clear()
+        self.set_busy(False)
+        self.show_message("agent", WELCOME)
+
+    def submit(self):
+        text = self.prompt.toPlainText().strip()
+        if self.busy or not text:
+            return
+        if not self.api_key() and not self.ask_key():
+            self.show_message("error", "برای شروع به کلید API نیاز است.")
+            return
+        self.prompt.clear()
+        self.show_message("user", text + ("\n[عکس پیوست شد]" if self.photo else ""))
+        self.agent.ask(text, self.photo)
+        self.set_photo(None)
+        self.request()
+
+    def request(self):
+        self.set_busy(True)
+        turn, key, body = self.turn, self.api_key(), self.agent.request_body()
+
+        def work():
+            try:
+                self.replies.put((turn, api.send(key, body), None))
+            except Exception as e:
+                self.replies.put((turn, None, str(e)))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def poll(self):
+        # Runs on the main thread, the only one allowed to touch the 3ds Max scene.
+        try:
+            turn, response, error = self.replies.get_nowait()
+        except queue.Empty:
+            return
+        if turn != self.turn:
+            return
+        self.timer.stop()
+        again = False
+        try:
+            if error:
+                self.show_message("error", error)
+            else:
+                again = self.agent.handle(response)
+        finally:
+            if again:
+                self.request()
+            else:
+                self.set_busy(False)
+
+    def stop(self):
+        self.turn += 1
+        self.set_busy(False)
+        self.show_message("step", "متوقف شد. برای ادامه بنویسید «ادامه بده».")
+
+
+_panel = None
+
+
+def show():
+    global _panel
+    if _panel is None:
+        main = qtmax.GetQMaxMainWindow()
+        _panel = Panel(main)
+        main.addDockWidget(QtCore.Qt.RightDockWidgetArea, _panel)
+        _panel.setFloating(True)
+        _panel.resize(430, 680)
+    _panel.show()
+    _panel.raise_()
+    return _panel
