@@ -38,7 +38,8 @@ def forward(link_file, name, args):
 def to_mcp(content):
     if isinstance(content, str):
         return [{"type": "text", "text": content}]
-    return [{"type": "image", "data": block["source"]["data"], "mimeType": block["source"]["media_type"]}
+    return [block if block["type"] == "text" else
+            {"type": "image", "data": block["source"]["data"], "mimeType": block["source"]["media_type"]}
             for block in content]
 
 

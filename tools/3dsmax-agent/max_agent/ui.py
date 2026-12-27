@@ -27,11 +27,10 @@ WELCOME = """سلام! دو راه برای کار با من هست:
 ۱) بدون کلید API: دکمهٔ «اتصال به Claude Desktop» را بزنید و پرامپت را در برنامهٔ Claude بنویسید. این پنجره باید باز بماند.
 ۲) با کلید API: پرامپت را همین پایین بنویسید.
 
-هر چه ابعاد، جنس و سبک را دقیق‌تر بگویید نتیجه بهتر است. مثلاً:
-• یک میز ناهارخوری چوبی گرد به قطر ۱۲۰ سانت با چهار صندلی مدرن بساز
-• یک آباژور رومیزی با پایهٔ برنجی و کلاهک پارچه‌ای
-• پایه‌های میز را نازک‌تر کن و رنگش را گردویی کن
-اگر از نتیجه خوشتان نیامد Ctrl+Z هر مرحله را برمی‌گرداند."""
+برای نتیجهٔ حرفه‌ای عکس نمونه، ابعاد، جنس و سبک را بدهید. مثلاً:
+• یک صندلی ناهارخوری مدرن، عرض ۴۸، عمق ۵۲، ارتفاع ۷۸ سانت، بدنهٔ بلوط، نشیمن پارچه‌ای؛ آمادهٔ فروش در 3dsky
+
+ساخت یک مدل فروشی چند مرحله و چند رندر دارد و زمان می‌برد. تکسچرهای باکیفیت خودتان را در پوشهٔ Textures بگذارید. قبل از کار روی صحنهٔ مهم Ctrl+S بزنید."""
 
 STYLES = {"user": ("شما", "#7db8ff"), "agent": ("ایجنت", "#9fe0a0"),
           "step": ("", "#a0a0a0"), "error": ("خطا", "#ff9c8a")}
@@ -93,6 +92,7 @@ class Panel(QtWidgets.QDockWidget):
         self.turn = 0  # bumped on stop, so a late reply is recognised and dropped
         self.busy = False
         self.photo = None
+        self.in_tool = False  # a render pumps the event loop, so timers can fire in the middle of a tool
 
         body = QtWidgets.QWidget()
         body.setLayoutDirection(QtCore.Qt.RightToLeft)
@@ -109,8 +109,11 @@ class Panel(QtWidgets.QDockWidget):
         layout.addLayout(self.row(self.model, self.key_button, self.new_button))
 
         self.connect_button = QtWidgets.QPushButton(
-            "اتصال به Claude Desktop (بدون کلید API)", clicked=lambda: self.connect_claude())
+            "اتصال به Claude Desktop", clicked=lambda: self.connect_claude())
+        self.folder_button = QtWidgets.QPushButton("پوشهٔ خروجی و تکسچرها", clicked=lambda: self.open_folder())
+        self.test_button = QtWidgets.QPushButton("تست سلامت", clicked=lambda: self.self_test())
         layout.addWidget(self.connect_button)
+        layout.addLayout(self.row(self.folder_button, self.test_button))
 
         self.log = QtWidgets.QTextBrowser()
         layout.addWidget(self.log, 1)
@@ -224,6 +227,30 @@ class Panel(QtWidgets.QDockWidget):
         except OSError as e:
             self.show_message("error", "نشد: %s" % e)
 
+    def open_folder(self):
+        try:
+            os.makedirs(max_tools.TEXTURES, exist_ok=True)
+            os.startfile(max_tools.HOME)
+        except OSError as e:
+            self.show_message("error", "پوشه باز نشد: %s" % e)
+
+    def self_test(self):
+        if self.busy or self.in_tool:
+            return
+        self.show_message("step", "تست سلامت؛ تا دو دقیقه طول می‌کشد")
+        self.in_tool = True
+        try:
+            results = max_tools.self_test()
+        except max_tools.ToolError:
+            self.show_message("error", "تست سلامت به یک صحنهٔ خالی نیاز دارد: File > New > New All.")
+            return
+        finally:
+            self.in_tool = False
+        passed = all(ok for _, ok, _ in results)
+        report = "\n".join("%s %s  %s" % ("OK  " if ok else "FAIL", step, detail) for step, ok, detail in results)
+        self.show_message("agent" if passed else "error",
+                          ("همه چیز سالم است.\n" if passed else "بخشی از ابزارها کار نکرد. این متن را کپی کنید و بفرستید:\n") + report)
+
     # --- Claude Desktop
 
     def connect_claude(self):
@@ -242,21 +269,26 @@ class Panel(QtWidgets.QDockWidget):
             self.show_message("error", "تنظیم Claude Desktop انجام نشد: %s" % e)
             return
         self.show_message("agent", "تنظیم شد. حالا:\n"
-                          "۱) Claude Desktop را کامل ببندید: کنار ساعت ویندوز روی آیکونش راست‌کلیک کنید و Quit را بزنید.\n"
-                          "۲) دوباره بازش کنید و در یک گفتگوی جدید بنویسید: «در 3ds Max یک میز گرد چوبی بساز».\n"
+                          "۱) Claude Desktop را کامل ببندید (کنار ساعت ویندوز، راست‌کلیک روی آیکونش، Quit) و دوباره باز کنید.\n"
+                          "۲) در یک گفتگوی جدید بنویسید: «در 3ds Max یک میز گرد چوبی بساز». اگر ابزار 3ds-max را ندید، "
+                          "Claude را ببندید، این دکمه را دوباره بزنید و بعد بازش کنید.\n"
                           "۳) وقتی اجازهٔ استفاده از ابزار خواست، تأیید کنید.\n"
                           "جای پوشهٔ ایجنت را عوض نکنید؛ اگر عوض شد دوباره این دکمه را بزنید.")
 
     def serve_claude(self):
         # Main thread, like poll(): one queued call per tick keeps 3ds Max responsive.
+        if self.in_tool:
+            return
         try:
             name, args, answer = self.link.calls.get_nowait()
         except queue.Empty:
             return
         result = ("The panel failed to run this tool.", True)
+        self.in_tool = True
         try:
             result = self.agent.call_tool(name, args)
         finally:
+            self.in_tool = False
             answer.put(result)
 
     # --- conversation
@@ -284,6 +316,8 @@ class Panel(QtWidgets.QDockWidget):
         self.photo_button.setText("حذف عکس" if data else "افزودن عکس نمونه")
 
     def new_chat(self):
+        if self.in_tool:
+            return
         self.agent.reset()
         self.log.clear()
         self.set_busy(False)
@@ -291,7 +325,7 @@ class Panel(QtWidgets.QDockWidget):
 
     def submit(self):
         text = self.prompt.toPlainText().strip()
-        if self.busy or not text:
+        if self.busy or self.in_tool or not text:
             return
         if not self.api_key() and not self.ask_key():
             self.show_message("error", "نوشتن پرامپت در این پنجره کلید API می‌خواهد. بدون کلید، دکمهٔ «اتصال به "
@@ -317,6 +351,8 @@ class Panel(QtWidgets.QDockWidget):
 
     def poll(self):
         # Runs on the main thread, the only one allowed to touch the 3ds Max scene.
+        if self.in_tool:
+            return
         try:
             turn, response, error = self.replies.get_nowait()
         except queue.Empty:
@@ -324,6 +360,7 @@ class Panel(QtWidgets.QDockWidget):
         if turn != self.turn:
             return
         self.timer.stop()
+        self.in_tool = True
         again = False
         try:
             if error:
@@ -331,9 +368,10 @@ class Panel(QtWidgets.QDockWidget):
             else:
                 again = self.agent.handle(response)
         finally:
-            if again:
+            self.in_tool = False
+            if again and turn == self.turn:  # stop may have been pressed during a render
                 self.request()
-            else:
+            elif turn == self.turn:
                 self.set_busy(False)
 
     def stop(self):

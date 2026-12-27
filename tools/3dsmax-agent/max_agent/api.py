@@ -50,9 +50,47 @@ def _explain(status, raw):
     return "%s\n(%s: %s)" % (hint, status, detail)
 
 
+def _read_stream(lines):
+    """Rebuild one complete message from the server-sent events."""
+    message, partial, finished = None, {}, False
+    for raw in lines:
+        if not raw.startswith(b"data:"):
+            continue
+        event = json.loads(raw[5:].decode("utf-8"))
+        kind = event.get("type")
+        if kind == "message_start":
+            message = event["message"]
+        elif kind == "content_block_start":
+            message["content"].append(event["content_block"])
+        elif kind == "content_block_delta":
+            block, delta = message["content"][event["index"]], event["delta"]
+            for delta_type, field in (("text_delta", "text"), ("thinking_delta", "thinking")):
+                if delta["type"] == delta_type:
+                    block[field] = block.get(field, "") + delta[field]
+            if delta["type"] == "signature_delta":
+                block["signature"] = delta["signature"]
+            elif delta["type"] == "input_json_delta":
+                partial[event["index"]] = partial.get(event["index"], "") + delta["partial_json"]
+        elif kind == "message_delta":
+            message.update(event["delta"])
+            message["usage"].update({k: v for k, v in (event.get("usage") or {}).items() if v is not None})
+        elif kind == "message_stop":
+            finished = True
+        elif kind == "error":
+            raise OSError(event["error"].get("message", "stream error"))
+    if not finished:
+        raise OSError("the reply was cut off")
+    for index, text in partial.items():
+        try:
+            message["content"][index]["input"] = json.loads(text or "{}")
+        except ValueError:
+            message["content"][index]["input"] = {}  # reported to the model as missing input
+    return message
+
+
 def send(key, body, opener=urllib.request.urlopen, sleep=time.sleep):
-    """POST an encoded request body and return the decoded response."""
-    for attempt in range(3):
+    """POST an encoded streaming request and return the complete message."""
+    for attempt in range(4):
         request = urllib.request.Request(URL, data=body, headers={
             "content-type": "application/json",
             "x-api-key": key,
@@ -61,8 +99,8 @@ def send(key, body, opener=urllib.request.urlopen, sleep=time.sleep):
         })
         delay = 2 ** (attempt + 1)
         try:
-            with opener(request, timeout=600) as response:
-                return json.loads(response.read().decode("utf-8"))
+            with opener(request, timeout=300) as response:
+                return _read_stream(response)
         except urllib.error.HTTPError as e:
             error = ApiError(_explain(e.code, e.read().decode("utf-8", "replace")))
             if e.code not in RETRY_STATUS:
@@ -71,9 +109,9 @@ def send(key, body, opener=urllib.request.urlopen, sleep=time.sleep):
                 delay = min(60, float(e.headers.get("retry-after")))
             except (TypeError, ValueError, AttributeError):
                 pass
-        except (OSError, http.client.HTTPException, ValueError) as e:
-            error = ApiError("اتصال به api.anthropic.com برقرار نشد. اینترنت را بررسی کنید "
+        except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError) as e:
+            error = ApiError("ارتباط با api.anthropic.com قطع شد. اینترنت را بررسی کنید "
                              "و بنویسید «ادامه بده».\n(%s)" % e)
-        if attempt < 2:
+        if attempt < 3:
             sleep(delay)
     raise error
